@@ -650,7 +650,8 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
             onClick={handleResetDataClick}
             style={{ alignSelf: "flex-end", height: "46px" }}
           >
-            ⚠️ Reset Data Timbangan
+            <span>⚠️</span>
+            <span>Reset Data Timbangan</span>
           </button>
         )}
       </section>
@@ -786,7 +787,7 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
                       <td>{new Date(tx.created_at_local).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "short" })}</td>
                       <td className="font-semibold">{tx.weighing_type || "-"}</td>
                       <td className="font-semibold">{tx.warehouse_name || "-"}</td>
-                      <td className="font-semibold">{tx.nomor_polisi}</td>
+                      <td className="font-semibold" style={{ whiteSpace: "nowrap" }}>{tx.nomor_polisi}</td>
                       <td>{tx.nama_driver || "-"}</td>
                       <td>{tx.unit || "-"}</td>
                       <td>
@@ -795,14 +796,14 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
                           <div style={{ fontSize: "0.75rem", color: "#64748b" }}>{tx.customer_address}</div>
                         )}
                       </td>
-                      <td>
+                      <td style={{ whiteSpace: "nowrap" }}>
                         <span className={`badge-type badge-type--${tx.jenis_timbang}`}>
                           {tx.jenis_timbang === "gross"
                             ? tx.berat_tara_kg != null ? "Gross + Tare " : "Gross"
                             : "Tare"}
                         </span>
                       </td>
-                      <td className="font-semibold">
+                      <td className="font-semibold" style={{ whiteSpace: "nowrap" }}>
                         {tx.berat_tara_kg != null ? (
                           <div style={{ display: "flex", flexDirection: "column", gap: "2px", lineHeight: 1.4 }}>
                             <span style={{ whiteSpace: "nowrap" }}>G: {tx.berat_kg} kg</span>
@@ -812,12 +813,12 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
                           `${tx.berat_kg} kg`
                         )}
                       </td>
-                      <td className="font-semibold" style={{ color: tx.berat_potongan_kg ? "#b45309" : "#64748b" }}>
+                      <td className="font-semibold" style={{ color: tx.berat_potongan_kg ? "#b45309" : "#64748b", whiteSpace: "nowrap" }}>
                         {tx.berat_potongan_kg ? `${tx.berat_potongan_kg} kg` : "-"}
                       </td>
-                      <td>{tx.berat_bersih_kg ? `${tx.berat_bersih_kg} kg` : "-"}</td>
-                      <td>{tx.harga_per_kg ? `Rp ${Number(tx.harga_per_kg).toLocaleString("id-ID")}` : "-"}</td>
-                      <td className="font-semibold" style={{ color: tx.total_harga ? "#059669" : "#64748b" }}>
+                      <td style={{ whiteSpace: "nowrap" }}>{tx.berat_bersih_kg ? `${tx.berat_bersih_kg} kg` : "-"}</td>
+                      <td style={{ whiteSpace: "nowrap" }}>{tx.harga_per_kg ? `Rp ${Number(tx.harga_per_kg).toLocaleString("id-ID")}` : "-"}</td>
+                      <td className="font-semibold" style={{ color: tx.total_harga ? "#059669" : "#64748b", whiteSpace: "nowrap" }}>
                         {tx.total_harga ? `Rp ${Number(tx.total_harga).toLocaleString("id-ID")}` : "-"}
                       </td>
                       <td>{tx.jenis_muatan || "-"}</td>

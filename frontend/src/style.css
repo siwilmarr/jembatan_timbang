@@ -1858,6 +1858,7 @@ select:focus {
   font-weight: 600;
   color: #475569;
   border-bottom: 1px solid #e2e8f0;
+  white-space: nowrap;
 }
 
 .history-table td {
@@ -2097,9 +2098,18 @@ select:focus {
 .btn-reset-data {
   background: #ef4444;
   color: #ffffff;
+  font-size: 0.9rem;
   font-weight: 600;
+  padding: 0.8rem 1.5rem;
   border-radius: 12px;
-  transition: background 0.2s ease;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.2s ease;
 }
 
 .btn-reset-data:hover:not(:disabled) {

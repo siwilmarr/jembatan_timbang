@@ -212,6 +212,18 @@ export default function PageWrapper({ children, requireAdmin = false }) {
               >
                 📋 Riwayat & Laporan
               </button>
+              {user?.roles?.includes("Admin") && (
+                <button
+                  type="button"
+                  className={`sidebar__link ${pathname === "/cashflow" ? "sidebar__link--active" : ""}`}
+                  onClick={() => {
+                    router.push("/cashflow");
+                    setIsSidebarOpen(false);
+                  }}
+                >
+                  💰 Cashflow
+                </button>
+              )}
               {(user?.roles?.includes("Admin") || user?.roles?.includes("Operator")) && (
                 <div className="sidebar__submenu-container" style={{ width: "100%" }}>
                   <button

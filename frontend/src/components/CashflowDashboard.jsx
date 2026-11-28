@@ -1,0 +1,484 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { db } from "../db/db";
+import { API_BASE_URL } from "../config/env";
+import { exportCashflowToExcel } from "../utils/exportExcel";
+import { exportCashflowToPdf } from "../utils/exportPdf";
+
+export default function CashflowDashboard({ userRole, userWarehouse }) {
+  const isAdmin = userRole?.includes("Admin");
+  const userToken = typeof window !== "undefined" ? localStorage.getItem("user_token") : "";
+
+  // --- State Filter ---
+  const [startDate, setStartDate] = useState(() => {
+    const d = new Date();
+    d.setDate(1); // awal bulan ini
+    return d.toISOString().slice(0, 10);
+  });
+  const [endDate, setEndDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedWarehouse, setSelectedWarehouse] = useState("");
+  const [warehouses, setWarehouses] = useState([]);
+
+  // --- State Data ---
+  const [transactions, setTransactions] = useState([]);
+  const [loading, setLoading] = useState(false);
+
+  // --- Load warehouses ---
+  useEffect(() => {
+    if (!userToken) return;
+    fetch(`${API_BASE_URL}/warehouses/`, {
+      headers: { Authorization: `Token ${userToken}` },
+    })
+      .then((r) => r.ok ? r.json() : [])
+      .then((data) => setWarehouses(Array.isArray(data) ? data : []))
+      .catch(() => {});
+  }, [userToken]);
+
+  // --- Load data ---
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const parseDateSafely = (dateStr, isEnd) => {
+        const parts = dateStr.split("-");
+        const year = parseInt(parts[0], 10);
+        const month = parseInt(parts[1], 10) - 1;
+        const day = parseInt(parts[2], 10);
+        return isEnd
+          ? new Date(year, month, day, 23, 59, 59, 999)
+          : new Date(year, month, day, 0, 0, 0, 0);
+      };
+
+      const startMs = parseDateSafely(startDate, false).getTime();
+      const endMs = parseDateSafely(endDate, true).getTime();
+
+      // Ambil dari IndexedDB lokal
+      const allLocal = await db.weighing_transactions.toArray();
+      let rows = allLocal.filter((tx) => {
+        const ms = new Date(tx.created_at_local).getTime();
+        return ms >= startMs && ms <= endMs;
+      });
+
+      if (selectedWarehouse) {
+        rows = rows.filter(
+          (tx) => tx.warehouse_id == selectedWarehouse || tx.warehouse == selectedWarehouse
+        );
+      }
+
+      // Jika online, sinkronkan dari server
+      if (navigator.onLine && userToken) {
+        const padZ = (n, len = 2) => String(n).padStart(len, "0");
+        const toISO = (d) => {
+          const off = -d.getTimezoneOffset();
+          const sign = off >= 0 ? "+" : "-";
+          const hh = padZ(Math.floor(Math.abs(off) / 60));
+          const mm = padZ(Math.abs(off) % 60);
+          return `${d.getFullYear()}-${padZ(d.getMonth() + 1)}-${padZ(d.getDate())}T${padZ(d.getHours())}:${padZ(d.getMinutes())}:${padZ(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3, "0")}${sign}${hh}:${mm}`;
+        };
+        const startIso = toISO(parseDateSafely(startDate, false));
+        const endIso = toISO(parseDateSafely(endDate, true));
+        let url = `${API_BASE_URL}/weighing/?created_at_local_gte=${encodeURIComponent(startIso)}&created_at_local_lte=${encodeURIComponent(endIso)}`;
+        if (selectedWarehouse) url += `&warehouse_id=${selectedWarehouse}`;
+
+        const res = await fetch(url, { headers: { Authorization: `Token ${userToken}` } });
+        if (res.ok) {
+          const payload = await res.json();
+          const serverTxs = Array.isArray(payload) ? payload : (payload.results || []);
+          // Gabungkan: preferensikan data server
+          const serverMap = new Map(serverTxs.map((tx) => [tx.id, tx]));
+          const localIds = new Set(rows.map((tx) => tx.id));
+          // Tambahkan data server yang belum ada di lokal
+          for (const stx of serverTxs) {
+            if (!localIds.has(stx.id)) rows.push(stx);
+          }
+          // Update data lokal dengan data server
+          rows = rows.map((tx) => serverMap.has(tx.id) ? { ...tx, ...serverMap.get(tx.id) } : tx);
+        }
+      }
+
+      // Hanya transaksi yang sudah selesai siklus (ada berat_bersih_kg)
+      rows = rows.filter((tx) => tx.berat_bersih_kg != null);
+
+      setTransactions(rows);
+    } catch (e) {
+      console.error("Gagal memuat data cashflow:", e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, [startDate, endDate, selectedWarehouse]);
+
+  // --- Hitung breakdown per Customer/Supplier ---
+  const customerSummary = (() => {
+    const map = {};
+    for (const tx of transactions) {
+      const key = tx.customer_supplier?.trim() || "— Tanpa Customer —";
+      if (!map[key]) map[key] = { customer: key, count: 0, netto: 0, pendapatan: 0 };
+      map[key].count += 1;
+      map[key].netto += parseFloat(tx.berat_bersih_kg || 0);
+      map[key].pendapatan += parseFloat(tx.total_harga || 0);
+    }
+    return Object.values(map).sort((a, b) => b.pendapatan - a.pendapatan);
+  })();
+
+  // --- Hitung breakdown per Jenis Muatan ---
+  const muatanSummary = (() => {
+    const map = {};
+    for (const tx of transactions) {
+      const key = tx.jenis_muatan?.trim() || "— Tanpa Muatan —";
+      if (!map[key]) map[key] = { muatan: key, count: 0, netto: 0, pendapatan: 0 };
+      map[key].count += 1;
+      map[key].netto += parseFloat(tx.berat_bersih_kg || 0);
+      map[key].pendapatan += parseFloat(tx.total_harga || 0);
+    }
+    return Object.values(map).sort((a, b) => b.netto - a.netto);
+  })();
+
+  // --- Hitung ringkasan harian ---
+  const dailySummary = (() => {
+    const map = {};
+    for (const tx of transactions) {
+      const dateKey = new Date(tx.created_at_local).toLocaleDateString("id-ID", {
+        year: "numeric", month: "2-digit", day: "2-digit",
+      });
+      if (!map[dateKey]) map[dateKey] = { date: dateKey, count: 0, netto: 0, pendapatan: 0, rawDate: new Date(tx.created_at_local) };
+      map[dateKey].count += 1;
+      map[dateKey].netto += parseFloat(tx.berat_bersih_kg || 0);
+      map[dateKey].pendapatan += parseFloat(tx.total_harga || 0);
+    }
+    return Object.values(map).sort((a, b) => a.rawDate - b.rawDate);
+  })();
+
+  const grandTotal = {
+    count: transactions.length,
+    netto: transactions.reduce((s, tx) => s + parseFloat(tx.berat_bersih_kg || 0), 0),
+    pendapatan: transactions.reduce((s, tx) => s + parseFloat(tx.total_harga || 0), 0),
+    tanpaharga: transactions.filter((tx) => !tx.total_harga || Number(tx.total_harga) === 0).length,
+  };
+
+  const fmt = (n) => `Rp ${Number(n).toLocaleString("id-ID")}`;
+  const fmtKg = (n) => `${Number(n).toLocaleString("id-ID")} kg`;
+
+  return (
+    <div className="history-dashboard">
+      {/* Header */}
+      <header className="history-dashboard__header">
+        <h2>💰 Cashflow Pendapatan</h2>
+        <p>Laporan arus kas dari transaksi penimbangan yang telah selesai</p>
+      </header>
+
+      {/* Filter */}
+      <section className="history-dashboard__filters">
+        <label>
+          Dari Tanggal
+          <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+        </label>
+        <label>
+          Sampai Tanggal
+          <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+        </label>
+        {isAdmin && (
+          <label>
+            Warehouse
+            <select value={selectedWarehouse} onChange={(e) => setSelectedWarehouse(e.target.value)}>
+              <option value="">-- Semua Warehouse --</option>
+              {warehouses.map((w) => (
+                <option key={w.id} value={w.id}>{w.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        <button
+          type="button"
+          className="btn-export"
+          onClick={loadData}
+          style={{ alignSelf: "flex-end", height: "46px" }}
+        >
+          🔄 Muat Ulang
+        </button>
+        <button
+          type="button"
+          className="btn-export"
+          style={{ alignSelf: "flex-end", height: "46px", background: "linear-gradient(135deg,#16a34a,#15803d)", color: "#fff", border: "none" }}
+          onClick={() => exportCashflowToExcel({ dailySummary, customerSummary, muatanSummary, grandTotal, startDate, endDate })}
+        >
+          📁 Ekspor Excel
+        </button>
+        <button
+          type="button"
+          className="btn-export"
+          style={{ alignSelf: "flex-end", height: "46px", background: "linear-gradient(135deg,#dc2626,#b91c1c)", color: "#fff", border: "none" }}
+          onClick={() => exportCashflowToPdf({ dailySummary, customerSummary, muatanSummary, grandTotal, startDate, endDate })}
+        >
+          📕 Ekspor PDF
+        </button>
+      </section>
+
+      {/* Kartu Statistik */}
+      <section className="history-dashboard__stats">
+        <div className="stat-card">
+          <span className="stat-card__title">Total Transaksi Selesai</span>
+          <span className="stat-card__value">{grandTotal.count}</span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-card__title">Total Netto</span>
+          <span className="stat-card__value">{fmtKg(grandTotal.netto)}</span>
+        </div>
+        <div className="stat-card" style={{ background: "linear-gradient(135deg,#f0fdf4,#dcfce7)", borderColor: "#86efac" }}>
+          <span className="stat-card__title">Total Pendapatan</span>
+          <span className="stat-card__value" style={{ color: "#16a34a" }}>{fmt(grandTotal.pendapatan)}</span>
+        </div>
+        {grandTotal.tanpaharga > 0 && (
+          <div className="stat-card" style={{ background: "#fff7ed", borderColor: "#fdba74" }}>
+            <span className="stat-card__title">⚠️ Belum Ada Harga</span>
+            <span className="stat-card__value" style={{ color: "#c2410c" }}>{grandTotal.tanpaharga} transaksi</span>
+          </div>
+        )}
+      </section>
+
+      {/* Grafik Batang Pendapatan Harian */}
+      {!loading && dailySummary.length > 0 && (
+        <section className="history-dashboard__table-container" style={{ marginTop: "1.5rem" }}>
+          <h3 style={{ padding: "1rem 1.5rem 0.5rem", margin: 0, fontSize: "1rem", fontWeight: 700, color: "#1e293b" }}>
+            📊 Grafik Pendapatan Per Hari
+          </h3>
+          <div style={{ padding: "1rem 1.5rem 1.5rem", overflowX: "auto" }}>
+            {/* Label sumbu Y (opsional petunjuk) */}
+            <p style={{ fontSize: "0.75rem", color: "#94a3b8", margin: "0 0 0.75rem 0" }}>
+              Tinggi batang mencerminkan total pendapatan per hari. Arahkan kursor ke batang untuk melihat detail.
+            </p>
+            <div style={{ display: "flex", alignItems: "flex-end", gap: "8px", minHeight: "180px", paddingBottom: "0.5rem", borderBottom: "2px solid #e2e8f0" }}>
+              {(() => {
+                const maxPendapatan = Math.max(...dailySummary.map((d) => d.pendapatan), 1);
+                return dailySummary.map((day, idx) => {
+                  const heightPct = (day.pendapatan / maxPendapatan) * 160; // max 160px
+                  const heightPx = Math.max(heightPct, 4); // minimal 4px agar terlihat
+                  return (
+                    <div
+                      key={idx}
+                      title={`${day.date}\nPendapatan: ${fmt(day.pendapatan)}\nTransaksi: ${day.count}\nNetto: ${fmtKg(day.netto)}`}
+                      style={{
+                        flex: "1 1 0",
+                        minWidth: "32px",
+                        maxWidth: "80px",
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        gap: "4px",
+                        cursor: "default",
+                      }}
+                    >
+                      {/* Nilai di atas batang */}
+                      <span style={{ fontSize: "0.65rem", color: "#475569", fontWeight: 600, textAlign: "center", lineHeight: 1.2 }}>
+                        {day.pendapatan >= 1_000_000
+                          ? `${(day.pendapatan / 1_000_000).toFixed(1)}jt`
+                          : day.pendapatan >= 1_000
+                          ? `${(day.pendapatan / 1_000).toFixed(0)}rb`
+                          : fmt(day.pendapatan)}
+                      </span>
+                      {/* Batang */}
+                      <div
+                        style={{
+                          width: "100%",
+                          height: `${heightPx}px`,
+                          background: "linear-gradient(180deg, #34d399, #16a34a)",
+                          borderRadius: "6px 6px 0 0",
+                          transition: "opacity 0.15s",
+                          boxShadow: "0 2px 6px rgba(22,163,74,0.25)",
+                        }}
+                        onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.75")}
+                        onMouseLeave={(e) => (e.currentTarget.style.opacity = "1")}
+                      />
+                    </div>
+                  );
+                });
+              })()}
+            </div>
+            {/* Label tanggal di bawah */}
+            <div style={{ display: "flex", gap: "8px", marginTop: "6px" }}>
+              {dailySummary.map((day, idx) => (
+                <div key={idx} style={{ flex: "1 1 0", minWidth: "32px", maxWidth: "80px", textAlign: "center" }}>
+                  <span style={{ fontSize: "0.6rem", color: "#94a3b8", display: "block", lineHeight: 1.2 }}>
+                    {/* tampilkan hanya dd/mm agar tidak terlalu panjang */}
+                    {day.date.split("/").slice(0, 2).join("/")}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Tabel Harian */}
+      <section className="history-dashboard__table-container">
+        <h3 style={{ padding: "1rem 1.5rem 0.5rem", margin: 0, fontSize: "1rem", fontWeight: 700, color: "#1e293b" }}>
+          📅 Rincian Pendapatan Per Hari
+        </h3>
+        {loading ? (
+          <p style={{ padding: "2rem", textAlign: "center", color: "#64748b" }}>Memuat data...</p>
+        ) : (
+          <table className="history-table">
+            <thead>
+              <tr>
+                <th>Tanggal</th>
+                <th>Jumlah Transaksi</th>
+                <th>Total Netto</th>
+                <th>Total Pendapatan</th>
+                <th>Rata-rata / Transaksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {dailySummary.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="text-center text-muted">
+                    Tidak ada data transaksi selesai pada periode ini.
+                  </td>
+                </tr>
+              ) : (
+                <>
+                  {dailySummary.map((day, idx) => (
+                    <tr key={idx}>
+                      <td className="font-semibold">{day.date}</td>
+                      <td>{day.count} transaksi</td>
+                      <td>{fmtKg(day.netto)}</td>
+                      <td className="font-semibold" style={{ color: "#16a34a" }}>
+                        {fmt(day.pendapatan)}
+                      </td>
+                      <td style={{ color: "#64748b" }}>
+                        {day.count > 0 ? fmt(day.pendapatan / day.count) : "-"}
+                      </td>
+                    </tr>
+                  ))}
+                  {/* Baris Total */}
+                  <tr style={{ background: "#f8fafc", fontWeight: 700, borderTop: "2px solid #e2e8f0" }}>
+                    <td>TOTAL PERIODE</td>
+                    <td>{grandTotal.count} transaksi</td>
+                    <td>{fmtKg(grandTotal.netto)}</td>
+                    <td style={{ color: "#16a34a", fontSize: "1.05rem" }}>{fmt(grandTotal.pendapatan)}</td>
+                    <td style={{ color: "#64748b" }}>
+                      {grandTotal.count > 0 ? fmt(grandTotal.pendapatan / grandTotal.count) : "-"}
+                    </td>
+                  </tr>
+                </>
+              )}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      {/* Tabel Breakdown per Customer/Supplier */}
+      <section className="history-dashboard__table-container" style={{ marginTop: "1.5rem" }}>
+        <h3 style={{ padding: "1rem 1.5rem 0.5rem", margin: 0, fontSize: "1rem", fontWeight: 700, color: "#1e293b" }}>
+          🤝 Pendapatan per Customer / Supplier
+        </h3>
+        {loading ? (
+          <p style={{ padding: "2rem", textAlign: "center", color: "#64748b" }}>Memuat data...</p>
+        ) : (
+          <table className="history-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Customer / Supplier</th>
+                <th>Jumlah Transaksi</th>
+                <th>Total Netto</th>
+                <th>Total Pendapatan</th>
+                <th>Proporsi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {customerSummary.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="text-center text-muted">
+                    Tidak ada data pada periode ini.
+                  </td>
+                </tr>
+              ) : (
+                customerSummary.map((item, idx) => {
+                  const pct = grandTotal.pendapatan > 0
+                    ? ((item.pendapatan / grandTotal.pendapatan) * 100).toFixed(1)
+                    : 0;
+                  return (
+                    <tr key={idx}>
+                      <td style={{ color: "#94a3b8", fontWeight: 600 }}>{idx + 1}</td>
+                      <td className="font-semibold">{item.customer}</td>
+                      <td>{item.count} transaksi</td>
+                      <td>{fmtKg(item.netto)}</td>
+                      <td className="font-semibold" style={{ color: "#16a34a" }}>{fmt(item.pendapatan)}</td>
+                      <td>
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                          <div style={{ flex: 1, height: "8px", background: "#e2e8f0", borderRadius: "999px", overflow: "hidden" }}>
+                            <div style={{ height: "100%", width: `${pct}%`, background: "#16a34a", borderRadius: "999px" }} />
+                          </div>
+                          <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#475569", minWidth: "40px" }}>{pct}%</span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      {/* Tabel Breakdown per Jenis Muatan */}
+      <section className="history-dashboard__table-container" style={{ marginTop: "1.5rem" }}>
+        <h3 style={{ padding: "1rem 1.5rem 0.5rem", margin: 0, fontSize: "1rem", fontWeight: 700, color: "#1e293b" }}>
+          📦 Pendapatan per Jenis Muatan
+        </h3>
+        {loading ? (
+          <p style={{ padding: "2rem", textAlign: "center", color: "#64748b" }}>Memuat data...</p>
+        ) : (
+          <table className="history-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Jenis Muatan</th>
+                <th>Jumlah Transaksi</th>
+                <th>Total Netto</th>
+                <th>Total Pendapatan</th>
+                <th>Proporsi Netto</th>
+              </tr>
+            </thead>
+            <tbody>
+              {muatanSummary.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="text-center text-muted">
+                    Tidak ada data pada periode ini.
+                  </td>
+                </tr>
+              ) : (
+                muatanSummary.map((item, idx) => {
+                  const grandNetto = muatanSummary.reduce((s, m) => s + m.netto, 0);
+                  const pct = grandNetto > 0
+                    ? ((item.netto / grandNetto) * 100).toFixed(1)
+                    : 0;
+                  return (
+                    <tr key={idx}>
+                      <td style={{ color: "#94a3b8", fontWeight: 600 }}>{idx + 1}</td>
+                      <td className="font-semibold">{item.muatan}</td>
+                      <td>{item.count} transaksi</td>
+                      <td className="font-semibold">{fmtKg(item.netto)}</td>
+                      <td style={{ color: "#16a34a" }}>{fmt(item.pendapatan)}</td>
+                      <td>
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                          <div style={{ flex: 1, height: "8px", background: "#e2e8f0", borderRadius: "999px", overflow: "hidden" }}>
+                            <div style={{ height: "100%", width: `${pct}%`, background: "#2563eb", borderRadius: "999px" }} />
+                          </div>
+                          <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#475569", minWidth: "40px" }}>{pct}%</span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        )}
+      </section>
+    </div>
+  );
+}

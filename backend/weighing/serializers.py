@@ -213,10 +213,16 @@ class WeighingTransactionSerializer(serializers.ModelSerializer):
         nomor_polisi = attrs.get("nomor_polisi")
         jenis_timbang = attrs.get("jenis_timbang")
         tx_id = attrs.get("id")
+        berat_tara_kg = attrs.get("berat_tara_kg")
 
-        if nomor_polisi and jenis_timbang:
+        # Validasi siklus ganda hanya berlaku jika ini bukan timbang ke-2 (belum ada berat_tara_kg).
+        # Timbang ke-2 bertugas menyelesaikan siklus, bukan memulai timbangan masuk baru yang menggantung.
+        if nomor_polisi and jenis_timbang and berat_tara_kg is None:
             unpaired_txs = WeighingTransaction.objects.filter(
-                nomor_polisi=nomor_polisi, pasangan__isnull=True
+                nomor_polisi=nomor_polisi,
+                pasangan__isnull=True,
+                berat_tara_kg__isnull=True,
+                berat_bersih_kg__isnull=True,
             )
             if tx_id:
                 unpaired_txs = unpaired_txs.exclude(id=tx_id)

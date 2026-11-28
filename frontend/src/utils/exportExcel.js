@@ -39,3 +39,48 @@ export function exportTransactionsToExcel(transactions, filename = "riwayat-timb
   const today = new Date().toISOString().slice(0, 10);
   XLSX.writeFile(workbook, `${filename}-${today}.xlsx`);
 }
+
+export function exportCashflowToExcel({ dailySummary, customerSummary, muatanSummary, grandTotal, startDate, endDate }) {
+  const workbook = XLSX.utils.book_new();
+  const today = new Date().toISOString().slice(0, 10);
+
+  // Sheet 1: Ringkasan Harian
+  const harian = [
+    ["Cashflow Pendapatan", `Periode: ${startDate} s/d ${endDate}`],
+    [],
+    ["Tanggal", "Jumlah Transaksi", "Total Netto (kg)", "Total Pendapatan (Rp)", "Rata-rata / Transaksi (Rp)"],
+    ...dailySummary.map((d) => [
+      d.date,
+      d.count,
+      Number(d.netto.toFixed(2)),
+      Number(d.pendapatan.toFixed(0)),
+      d.count > 0 ? Number((d.pendapatan / d.count).toFixed(0)) : 0,
+    ]),
+    [],
+    ["TOTAL", grandTotal.count, Number(grandTotal.netto.toFixed(2)), Number(grandTotal.pendapatan.toFixed(0)), ""],
+  ];
+  const wsHarian = XLSX.utils.aoa_to_sheet(harian);
+  XLSX.utils.book_append_sheet(workbook, wsHarian, "Harian");
+
+  // Sheet 2: Per Customer
+  const customer = [
+    ["Pendapatan per Customer / Supplier"],
+    [],
+    ["#", "Customer / Supplier", "Jumlah Transaksi", "Total Netto (kg)", "Total Pendapatan (Rp)"],
+    ...customerSummary.map((c, i) => [i + 1, c.customer, c.count, Number(c.netto.toFixed(2)), Number(c.pendapatan.toFixed(0))]),
+  ];
+  const wsCustomer = XLSX.utils.aoa_to_sheet(customer);
+  XLSX.utils.book_append_sheet(workbook, wsCustomer, "Per Customer");
+
+  // Sheet 3: Per Muatan
+  const muatan = [
+    ["Pendapatan per Jenis Muatan"],
+    [],
+    ["#", "Jenis Muatan", "Jumlah Transaksi", "Total Netto (kg)", "Total Pendapatan (Rp)"],
+    ...muatanSummary.map((m, i) => [i + 1, m.muatan, m.count, Number(m.netto.toFixed(2)), Number(m.pendapatan.toFixed(0))]),
+  ];
+  const wsMuatan = XLSX.utils.aoa_to_sheet(muatan);
+  XLSX.utils.book_append_sheet(workbook, wsMuatan, "Per Muatan");
+
+  XLSX.writeFile(workbook, `cashflow-${today}.xlsx`);
+}

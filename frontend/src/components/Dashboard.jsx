@@ -276,7 +276,16 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
             {!isConnected ? (
               <>
                 <button
-                  onClick={() => isTestingMode ? connectSimulated() : connect(effectiveSerialConfig, false)}
+                  onClick={() => {
+                    if (isTestingMode || APP_MODE === "demo") {
+                      // Kalau ada kendaraan pending tare dipilih → pakai skenario tare (1.000 kg)
+                      // Kalau tidak ada (gross baru) → pakai skenario gross (3.500 kg)
+                      const scenario = selectedPendingTransaction ? "engkel_tara" : "engkel";
+                      connectSimulated(scenario);
+                    } else {
+                      connect(effectiveSerialConfig, false);
+                    }
+                  }}
                   disabled={!isTestingMode && APP_MODE !== "demo" && !effectiveScale}
                   title={!effectiveScale ? "Admin perlu menetapkan alat timbang untuk akun ini" : ""}
                 >

@@ -268,16 +268,21 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
     loadHistory();
   }, [startDate, endDate, selectedWarehouse]);
 
-  // Hitung statistik berdasarkan data terpilih
+  // Hitung statistik berdasarkan data terpilih.
+  // Desain baru: satu record Gross bisa memiliki berat_tara_kg (timbang ke-2 selesai).
+  // Transaksi "selesai" = jenis_timbang "gross" dengan berat_tara_kg terisi, atau jenis_timbang "tare" (desain lama).
   const totalCount = history.length;
   const totalGross = history
     .filter((tx) => tx.jenis_timbang === "gross")
     .reduce((sum, tx) => sum + parseFloat(tx.berat_kg || 0), 0);
   const totalTare = history
     .filter((tx) => tx.jenis_timbang === "tare")
-    .reduce((sum, tx) => sum + parseFloat(tx.berat_kg || 0), 0);
+    .reduce((sum, tx) => sum + parseFloat(tx.berat_kg || 0), 0)
+    + history
+      .filter((tx) => tx.jenis_timbang === "gross" && tx.berat_tara_kg != null)
+      .reduce((sum, tx) => sum + parseFloat(tx.berat_tara_kg || 0), 0);
   const totalNetto = history
-    .filter((tx) => tx.jenis_timbang === "tare" && tx.berat_bersih_kg)
+    .filter((tx) => tx.berat_bersih_kg != null)
     .reduce((sum, tx) => sum + parseFloat(tx.berat_bersih_kg || 0), 0);
 
   const filteredHistory = history.filter((tx) => {
@@ -552,6 +557,10 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
       const berat = parseFloat(tx.berat_kg || 0);
       if (tx.jenis_timbang === "gross") {
         summaryMap[key].gross += berat;
+        // Desain baru: Gross yang sudah punya berat_tara_kg = siklus selesai
+        if (tx.berat_tara_kg != null) {
+          summaryMap[key].tare += parseFloat(tx.berat_tara_kg || 0);
+        }
       } else if (tx.jenis_timbang === "tare") {
         summaryMap[key].tare += berat;
       }
@@ -788,10 +797,21 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
                       </td>
                       <td>
                         <span className={`badge-type badge-type--${tx.jenis_timbang}`}>
-                          {tx.jenis_timbang === "gross" ? "Gross" : "Tare"}
+                          {tx.jenis_timbang === "gross"
+                            ? tx.berat_tara_kg != null ? "Gross + Tare " : "Gross"
+                            : "Tare"}
                         </span>
                       </td>
-                      <td className="font-semibold">{tx.berat_kg} kg</td>
+                      <td className="font-semibold">
+                        {tx.berat_tara_kg != null ? (
+                          <div style={{ display: "flex", flexDirection: "column", gap: "2px", lineHeight: 1.4 }}>
+                            <span style={{ whiteSpace: "nowrap" }}>G: {tx.berat_kg} kg</span>
+                            <span style={{ whiteSpace: "nowrap" }}>T: {tx.berat_tara_kg} kg</span>
+                          </div>
+                        ) : (
+                          `${tx.berat_kg} kg`
+                        )}
+                      </td>
                       <td className="font-semibold" style={{ color: tx.berat_potongan_kg ? "#b45309" : "#64748b" }}>
                         {tx.berat_potongan_kg ? `${tx.berat_potongan_kg} kg` : "-"}
                       </td>

@@ -67,7 +67,7 @@ export function useSerial() {
   const zeroOffsetRef = useRef(0);
   const [tareWeight, setTareWeight] = useState(0);
 
-  const connectSimulated = useCallback(() => {
+  const connectSimulated = useCallback((scenarioName = "engkel") => {
     setError(null);
     pushDebugLog("info", "Mode Simulasi diaktifkan (data dari CasSimulator, bukan alat asli).");
 
@@ -85,7 +85,7 @@ export function useSerial() {
       parseFrame(frame);
     });
 
-    simulatorRef.current.start();
+    simulatorRef.current.start(scenarioName);
   }, [pushDebugLog]);
 
   const connect = useCallback(async (options = {}, forceChoose = false) => {

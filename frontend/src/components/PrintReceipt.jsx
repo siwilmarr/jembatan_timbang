@@ -48,6 +48,7 @@ export default function PrintReceipt({ transaction, siteProfile }) {
     harga_per_kg,
     total_harga,
     created_at_local,
+    tara_created_at_local,
     operator,
     customer_supplier,
     warehouse_name,
@@ -80,7 +81,8 @@ export default function PrintReceipt({ transaction, siteProfile }) {
   const numTotal = Number(total_harga) || 0;
 
   const masukAt = created_at_local || new Date().toISOString();
-  const keluarAt = created_at_local || new Date().toISOString();
+  // keluarAt hanya ada jika tare sudah dilakukan (tara_created_at_local terisi)
+  const keluarAt = tara_created_at_local || null;
   const shortRec = id ? String(id).slice(-4).padStart(4, "0") : "0000";
   const supplierLabel = customer_supplier || "UMUM";
   const materialLabel = jenis_muatan || "TIMBANG TBS";
@@ -135,10 +137,10 @@ export default function PrintReceipt({ transaction, siteProfile }) {
             <div className="ticket-formal-weight-row">
               <span className="ticket-formal-label">Keluar</span>
               <span className="ticket-formal-colon">:</span>
-              <span className="ticket-formal-time">{formatJam(keluarAt)}</span>
-              <span className="ticket-formal-date">{formatTanggalCetak(keluarAt)}</span>
+              <span className="ticket-formal-time">{keluarAt ? formatJam(keluarAt) : "--:--:--"}</span>
+              <span className="ticket-formal-date">{keluarAt ? formatTanggalCetak(keluarAt) : "-"}</span>
               <span className="ticket-formal-amount-label">TARA</span>
-              <span className="ticket-formal-amount-value">{numTare != null ? `${numTare.toFixed(2)} kg` : "0.00 kg"}</span>
+              <span className="ticket-formal-amount-value">{keluarAt && numTare != null ? `${numTare.toFixed(2)} kg` : "-"}</span>
             </div>
 
             <div className="ticket-formal-weight-row ticket-formal-weight-row--netto">

@@ -43,6 +43,18 @@ export const TruckScenario = {
     24000,
   ],
 
+  // Skenario khusus tare (testing) — stabil di 1.000 kg
+  engkel_tara: [
+    0,
+    200,
+    500,
+    700,
+    900,
+    1000,
+    1000,
+    1000,
+  ],
+
   overload: [
     0,
     5000,

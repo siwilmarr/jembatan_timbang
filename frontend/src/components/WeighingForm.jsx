@@ -465,6 +465,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
         warehouse_id: userWarehouse?.id || activeCycle?.warehouse_id || null,
         warehouse_name: userWarehouse?.name || activeCycle?.warehouse_name || null,
         created_at_local: activeCycle?.created_at_local || getLocalISOString(),
+        tara_created_at_local: activeCycle ? getLocalISOString() : null,
       };
       await saveTransactionLocally(newTx);
 

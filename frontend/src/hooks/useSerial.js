@@ -6,6 +6,63 @@ import CasSimulator from "../simulator/CasSimulator";
 import { APP_MODE } from "../config/env";
 const MAX_DEBUG_ENTRIES = 50;
 const SERIAL_CONNECTION_EVENT = "serial-connection-state";
+const LAST_PORT_STORAGE_KEY = "jembatan_timbang_last_port";
+
+function saveLastPortInfo(port) {
+  try {
+    const info = port?.getInfo?.() || {};
+    if (info.usbVendorId != null || info.usbProductId != null) {
+      localStorage.setItem(
+        LAST_PORT_STORAGE_KEY,
+        JSON.stringify({
+          usbVendorId: info.usbVendorId ?? null,
+          usbProductId: info.usbProductId ?? null,
+        })
+      );
+    }
+  } catch {
+    // Abaikan jika localStorage tidak tersedia
+  }
+}
+
+function pickPreferredPort(approvedPorts) {
+  if (!approvedPorts || approvedPorts.length === 0) return null;
+  try {
+    const raw = localStorage.getItem(LAST_PORT_STORAGE_KEY);
+    if (raw) {
+      const saved = JSON.parse(raw);
+      const matched = approvedPorts.find((p) => {
+        const info = p.getInfo?.() || {};
+        return (
+          saved.usbVendorId != null &&
+          info.usbVendorId === saved.usbVendorId &&
+          info.usbProductId === saved.usbProductId
+        );
+      });
+      if (matched) return matched;
+    }
+  } catch {
+    // Abaikan error parse storage
+  }
+  return approvedPorts[0];
+}
+
+function formatSerialError(err) {
+  const msg = err?.message || "";
+  if (err?.name === "NotFoundError") {
+    return "Pemilihan port dibatalkan. Klik 'Hubungkan Timbangan' atau '🔍 Pilih Port Baru' untuk memilih port COM timbangan.";
+  }
+  if (err?.name === "SecurityError") {
+    return "Browser meminta klik ulang untuk membuka dialog port. Silakan klik tombol '🔍 Pilih Port Baru'.";
+  }
+  if (err?.name === "InvalidStateError") {
+    return "Port masih terbuka atau belum ditutup bersih. Klik 'Putuskan Koneksi' atau refresh halaman, lalu coba lagi.";
+  }
+  if (err?.name === "NetworkError" || msg.includes("Failed to open serial port")) {
+    return "Gagal membuka port serial: pastikan tidak ada aplikasi timbangan atau tab lain yang sedang memakai port ini, driver USB-Serial terpasang, dan port yang dipilih bukan Bluetooth. Coba klik '🔍 Pilih Port Baru'.";
+  }
+  return msg || "Gagal menghubungkan ke port timbangan.";
+}
 
 function notifySerialConnectionState(connected) {
   if (typeof window === "undefined") return;
@@ -120,13 +177,17 @@ export function useSerial() {
 
     isConnectingRef.current = true;
 
+    const parityChar = (parity?.[0] || "n").toUpperCase();
+
     try {
       let port = null;
+      let usedCachedPort = false;
 
       if (!forceChoose) {
         const approvedPorts = await navigator.serial.getPorts();
-        if (approvedPorts && approvedPorts.length > 0) {
-          port = approvedPorts[0];
+        port = pickPreferredPort(approvedPorts);
+        if (port) {
+          usedCachedPort = true;
           const alreadyOpen = !!port.readable || !!port.writable;
 
           if (alreadyOpen) {
@@ -146,17 +207,37 @@ export function useSerial() {
       if (!port) {
         pushDebugLog(
           "info",
-          `Membuka dialog pilih port... (target setting: ${baudRate} baud, ${dataBits}N${stopBits}, parity=${parity})`
+          `Membuka dialog pilih port... (target setting: ${baudRate} baud, ${dataBits}${parityChar}${stopBits}, parity=${parity})`
         );
         port = await navigator.serial.requestPort();
       }
 
-      const info = port.getInfo?.() || {};
-      pushDebugLog(
-        "info",
-        `Port dipilih (usbVendorId=${info.usbVendorId ?? "?"}, usbProductId=${info.usbProductId ?? "?"}). Membuka koneksi...`
-      );
-      await port.open({ baudRate, dataBits, stopBits, parity });
+      const openTargetPort = async (targetPort) => {
+        const info = targetPort.getInfo?.() || {};
+        pushDebugLog(
+          "info",
+          `Port dipilih (usbVendorId=${info.usbVendorId ?? "?"}, usbProductId=${info.usbProductId ?? "?"}). Membuka koneksi...`
+        );
+        await targetPort.open({ baudRate, dataBits, stopBits, parity });
+      };
+
+      try {
+        await openTargetPort(port);
+      } catch (openErr) {
+        // Jika port tersimpan sebelumnya gagal dibuka (mis. pindah lubang USB / salah pilih port),
+        // otomatis minta user memilih ulang port yang benar.
+        if (!usedCachedPort) throw openErr;
+
+        pushDebugLog(
+          "warn",
+          `Port tersimpan gagal dibuka (${openErr.message}). Membuka dialog pilih port baru...`
+        );
+        port = await navigator.serial.requestPort();
+        await openTargetPort(port);
+      }
+
+      saveLastPortInfo(port);
+      bufferRef.current = "";
       portRef.current = port;
       setIsConnected(true);
       setError(null);
@@ -166,8 +247,9 @@ export function useSerial() {
       pushDebugLog("info", "Port terbuka. Menunggu data masuk dari alat...");
       readLoop(port);
     } catch (err) {
-      pushDebugLog("error", `Gagal membuka port: ${err.message}`);
-      setError(err.message);
+      const friendlyMessage = formatSerialError(err);
+      pushDebugLog("error", `Gagal membuka port: ${err?.message || friendlyMessage}`);
+      setError(friendlyMessage);
       if (portRef.current) {
         portRef.current = null;
       }
@@ -298,6 +380,7 @@ export function useSerial() {
       }
       readerRef.current = null;
       portRef.current = null;
+      bufferRef.current = "";
       isConnectingRef.current = false;
     };
 
@@ -403,16 +486,38 @@ export function useSerial() {
   }
 
   function processBuffer() {
-    const endIndex = bufferRef.current.indexOf("\n");
+    while (true) {
+      const lfIndex = bufferRef.current.indexOf("\n");
+      const crIndex = bufferRef.current.indexOf("\r");
 
-    if (endIndex === -1) return;
+      let endIndex = -1;
+      if (lfIndex !== -1 && crIndex !== -1) {
+        endIndex = Math.min(lfIndex, crIndex);
+      } else {
+        endIndex = lfIndex !== -1 ? lfIndex : crIndex;
+      }
 
-    const frame = bufferRef.current.slice(0, endIndex + 1);
-    bufferRef.current = bufferRef.current.slice(endIndex + 1);
+      if (endIndex === -1) {
+        // Cegah buffer membengkak jika data masuk tanpa pemisah baris (mis. salah baud rate)
+        if (bufferRef.current.length > 4096) {
+          bufferRef.current = bufferRef.current.slice(-1024);
+        }
+        break;
+      }
 
-    pushDebugLog("frame", `Frame terpisah: ${JSON.stringify(frame)}`);
+      const sliceEnd =
+        bufferRef.current[endIndex] === "\r" && bufferRef.current[endIndex + 1] === "\n"
+          ? endIndex + 2
+          : endIndex + 1;
 
-    parseFrame(frame);
+      const frame = bufferRef.current.slice(0, sliceEnd);
+      bufferRef.current = bufferRef.current.slice(sliceEnd);
+
+      if (!frame.trim()) continue;
+
+      pushDebugLog("frame", `Frame terpisah: ${JSON.stringify(frame)}`);
+      parseFrame(frame);
+    }
   }
 
   const STABLE_DURATION_MS = 2000;
@@ -481,6 +586,7 @@ export function useSerial() {
     } finally {
       readerRef.current = null;
       portRef.current = null;
+      bufferRef.current = "";
 
       setIsConnected(false);
       setIsStable(false);

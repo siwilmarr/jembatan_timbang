@@ -265,7 +265,7 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
                 fontSize: "0.78rem",
                 fontWeight: 700,
               }}>
-                {effectiveScale.baud_rate} baud · {effectiveScale.data_bits}N{effectiveScale.stop_bits} · parity={effectiveScale.parity}
+                {effectiveScale.baud_rate} baud · {effectiveScale.data_bits}{(effectiveScale.parity?.[0] || "n").toUpperCase()}{effectiveScale.stop_bits} · parity={effectiveScale.parity}
               </span>
             )}
           </div>
@@ -291,7 +291,7 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
                 >
                   🔌 Hubungkan Timbangan
                 </button>
-                {isAdmin && !isTestingMode && (
+                {!isTestingMode && (isAdmin || APP_MODE !== "demo") && (
                   <button
                     className="btn-secondary"
                     onClick={() => connect(effectiveSerialConfig, true)}

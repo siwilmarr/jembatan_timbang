@@ -1,3 +1,8 @@
+import logging
+
+from django.db.models import Count, F, ProtectedError, Q, Sum
+from django.utils.dateparse import parse_date
+
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
@@ -17,6 +22,7 @@ from .models import (
     WeighingScale,
     SiteProfile,
     PriceList,
+    CashEntry,
 )
 from django.contrib.auth.models import User
 from .serializers import (
@@ -31,13 +37,18 @@ from .serializers import (
     WeighingScaleSerializer,
     SiteProfileSerializer,
     PriceListSerializer,
+    CashEntrySerializer,
 )
 from .permissions import (
     IsAdminOrOperatorMaster,
     IsAdminOrReadOnly,
     IsAdminOrReadOnlyMaster,
     IsAdminUserOnly,
+    IsSuperUserOnly,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 class CustomObtainAuthToken(ObtainAuthToken):
@@ -165,6 +176,62 @@ class WeighingTransactionViewSet(viewsets.ModelViewSet):
         )
         return Response(self.get_serializer(queryset, many=True).data)
 
+    @action(detail=False, methods=["get"], url_path="stock")
+    def stock(self, request):
+        """
+        Stok per gudang dan muatan dari timbangan yang sudah selesai.
+        Timbang pertama lebih berat = barang masuk; lebih ringan = barang keluar.
+        Stok awal = seluruh pergerakan sebelum date_gte.
+        """
+        start = parse_date(request.query_params.get("date_gte", ""))
+        end = parse_date(request.query_params.get("date_lte", ""))
+        if not start or not end:
+            return Response(
+                {"detail": "Parameter date_gte dan date_lte wajib diisi."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        stock_in = Q(berat_kg__gt=F("berat_tara_kg"))
+        stock_out = Q(berat_kg__lt=F("berat_tara_kg"))
+        before = Q(created_at_local__date__lt=start)
+        during = Q(created_at_local__date__gte=start)
+        rows = (
+            self.get_queryset()
+            .filter(
+                berat_tara_kg__isnull=False,
+                berat_bersih_kg__isnull=False,
+                created_at_local__date__lte=end,
+            )
+            .order_by()
+            .values("warehouse_id", "warehouse__name", "jenis_muatan")
+            .annotate(
+                opening_in=Sum("berat_bersih_kg", filter=before & stock_in),
+                opening_out=Sum("berat_bersih_kg", filter=before & stock_out),
+                masuk=Sum("berat_bersih_kg", filter=during & stock_in),
+                keluar=Sum("berat_bersih_kg", filter=during & stock_out),
+                transaksi=Count("id", filter=during & (stock_in | stock_out)),
+            )
+        )
+
+        result = []
+        for row in rows:
+            opening = (row["opening_in"] or 0) - (row["opening_out"] or 0)
+            masuk, keluar = row["masuk"] or 0, row["keluar"] or 0
+            result.append(
+                {
+                    "warehouse_id": row["warehouse_id"],
+                    "gudang": row["warehouse__name"] or "Tanpa Gudang",
+                    "muatan": row["jenis_muatan"] or "Tanpa Muatan",
+                    "transaksi": row["transaksi"],
+                    "stok_awal": opening,
+                    "masuk": masuk,
+                    "keluar": keluar,
+                    "stok_akhir": opening + masuk - keluar,
+                }
+            )
+        result.sort(key=lambda r: (r["gudang"], r["muatan"]))
+        return Response(result)
+
     @action(detail=False, methods=["post"], url_path="sync")
     def sync(self, request):
         data = request.data
@@ -176,8 +243,18 @@ class WeighingTransactionViewSet(viewsets.ModelViewSet):
         for item in items:
             serializer = self.get_serializer(data=item)
             if serializer.is_valid():
-                serializer.save()
-                synced.append(serializer.data)
+                # Satu item yang error tidak boleh menggagalkan seluruh antrean.
+                try:
+                    serializer.save()
+                    synced.append(serializer.data)
+                except Exception:
+                    logger.exception("Gagal menyimpan transaksi %s", item.get("id"))
+                    failed.append(
+                        {
+                            "id": item.get("id"),
+                            "errors": {"server": ["Server gagal menyimpan data ini."]},
+                        }
+                    )
             else:
                 failed.append({"id": item.get("id"), "errors": serializer.errors})
 
@@ -230,6 +307,15 @@ class WarehouseViewSet(viewsets.ModelViewSet):
     serializer_class = WarehouseSerializer
     permission_classes = [IsAdminOrReadOnlyMaster]
     pagination_class = None
+
+    def destroy(self, request, *args, **kwargs):
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            return Response(
+                {"detail": "Gudang ini masih punya catatan kas, jadi tidak bisa dihapus."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
 
 class DestinationViewSet(viewsets.ModelViewSet):
@@ -323,7 +409,7 @@ from django.db import connections
 
 
 class DatabaseConfigView(APIView):
-    permission_classes = [IsAuthenticated, IsAdminUserOnly]
+    permission_classes = [IsAuthenticated, IsSuperUserOnly]
 
     def get(self, request):
         config_path = os.path.join(settings.BASE_DIR, "database_config.json")
@@ -371,20 +457,32 @@ class DatabaseConfigView(APIView):
                 )
 
         # Retrieve old password if current password is empty or masked
-        old_password = ""
+        old_config = dict(settings.DATABASES.get("default", {}))
         if os.path.exists(config_path):
             try:
                 with open(config_path, "r") as f:
-                    old_data = json.load(f)
-                    old_password = old_data.get("PASSWORD", "")
-            except:
+                    old_config.update(json.load(f))
+            except (OSError, ValueError):
                 pass
-        if not old_password:
-            old_password = settings.DATABASES.get("default", {}).get("PASSWORD", "")
 
         new_password = req_data.get("PASSWORD", "")
         if new_password == "********" or not new_password:
-            new_password = old_password
+            # Password lama hanya boleh dipakai ulang ke server yang sama,
+            # supaya tidak bisa dikirim ke host lain.
+            same_target = all(
+                str(req_data.get(key) or "") == str(old_config.get(key) or "")
+                for key in ("ENGINE", "HOST", "PORT", "USER")
+            )
+            new_password = old_config.get("PASSWORD", "") if same_target else ""
+            if (
+                not same_target
+                and old_config.get("PASSWORD")
+                and req_data.get("ENGINE") != "django.db.backends.sqlite3"
+            ):
+                return Response(
+                    {"detail": "Server database berubah, password wajib diisi ulang."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
         new_config = {
             "ENGINE": req_data.get("ENGINE"),
@@ -437,7 +535,10 @@ class DatabaseConfigView(APIView):
 
         # Save config files
         try:
-            with open(config_path, "w") as f:
+            # Berisi password: hanya pemilik proses yang boleh membaca.
+            fd = os.open(config_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            os.chmod(config_path, 0o600)
+            with os.fdopen(fd, "w") as f:
                 json.dump(new_config, f, indent=4)
         except Exception as e:
             return Response(
@@ -547,3 +648,29 @@ class PriceListViewSet(viewsets.ModelViewSet):
             },
             status=status.HTTP_404_NOT_FOUND,
         )
+
+
+class CashEntryViewSet(viewsets.ModelViewSet):
+    """CRUD kas manual. Admin only. Filter: date_gte, date_lte, warehouse_id."""
+
+    serializer_class = CashEntrySerializer
+    permission_classes = [IsAuthenticated, IsAdminUserOnly]
+    pagination_class = None
+
+    def get_queryset(self):
+        qs = CashEntry.objects.select_related("warehouse", "to_warehouse")
+        params = self.request.query_params
+        for param, lookup in (
+            ("date_gte", "date__gte"),
+            ("date_lte", "date__lte"),
+        ):
+            if params.get(param):
+                qs = qs.filter(**{lookup: params[param]})
+        warehouse = params.get("warehouse_id")
+        if warehouse:
+            # Transfer tampil di gudang asal maupun tujuan.
+            qs = qs.filter(Q(warehouse_id=warehouse) | Q(to_warehouse_id=warehouse))
+        return qs
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user.username)

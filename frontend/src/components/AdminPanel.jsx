@@ -705,14 +705,14 @@ export default function AdminPanel({ userRole = [] }) {
 
   return (
 
-    <div className="admin-panel" style={{ padding: "1.5rem" }}>
+    <div className="admin-panel">
       <header className="history-dashboard__header">
         <h2>{isAdmin ? "Panel Administrasi Master Data" : "Kelola Data Operasional"}</h2>
         <p>{isAdmin ? "Kelola user, konfigurasi, dan data master jembatan timbang" : "Kelola customer, muatan, dan unit kendaraan"}</p>
       </header>
 
       {/* Sub Tab Menu */}
-      <div className="navbar__tabs" style={{ marginBottom: "1.5rem", borderBottom: "1px solid #e2e8f0", paddingBottom: "0.5rem" }}>
+      <div className="navbar__tabs">
         <button
           hidden={!isAdmin}
           type="button"
@@ -808,9 +808,9 @@ export default function AdminPanel({ userRole = [] }) {
 
       {/* SECTION KELOLA USER */}
       {isAdmin && !loading && activeSubTab === "users" && (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "2rem" }}>
+        <div className="admin-split">
           {/* Form Create/Edit User */}
-          <form onSubmit={handleUserSubmit} className="weighing-form" style={{ background: "#f8fafc", padding: "1.5rem", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
+          <form onSubmit={handleUserSubmit} className="weighing-form admin-card">
             <h3>{userForm.id ? "✏️ Edit User" : "➕ Tambah User Baru"}</h3>
             
             <label>
@@ -977,9 +977,9 @@ export default function AdminPanel({ userRole = [] }) {
 
       {/* SECTION KELOLA WAREHOUSE */}
       {isAdmin && !loading && activeSubTab === "warehouses" && (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "2rem" }}>
+        <div className="admin-split">
           {/* Form */}
-          <form onSubmit={handleWarehouseSubmit} className="weighing-form" style={{ background: "#f8fafc", padding: "1.5rem", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
+          <form onSubmit={handleWarehouseSubmit} className="weighing-form admin-card">
             <h3>{warehouseForm.id ? "✏️ Edit Gudang" : "➕ Tambah Gudang baru"}</h3>
             <label>
               Nama Gudang
@@ -1052,9 +1052,9 @@ export default function AdminPanel({ userRole = [] }) {
 
       {/* SECTION KELOLA TUJUAN */}
       {isAdmin && !loading && activeSubTab === "destinations" && (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "2rem" }}>
+        <div className="admin-split">
           {/* Form */}
-          <form onSubmit={handleDestinationSubmit} className="weighing-form" style={{ background: "#f8fafc", padding: "1.5rem", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
+          <form onSubmit={handleDestinationSubmit} className="weighing-form admin-card">
             <h3>{destinationForm.id ? "✏️ Edit Tujuan" : "➕ Tambah Tujuan Baru"}</h3>
             <label>
               Nama Lokasi Tujuan
@@ -1116,9 +1116,9 @@ export default function AdminPanel({ userRole = [] }) {
 
       {/* SECTION KELOLA MUATAN */}
       {!loading && activeSubTab === "cargos" && (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "2rem" }}>
+        <div className="admin-split">
           {/* Form */}
-          <form onSubmit={handleCargoSubmit} className="weighing-form" style={{ background: "#f8fafc", padding: "1.5rem", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
+          <form onSubmit={handleCargoSubmit} className="weighing-form admin-card">
             <h3>{cargoForm.id ? "✏️ Edit Muatan" : "➕ Tambah Muatan Baru"}</h3>
             <label>
               Nama Jenis Muatan
@@ -1217,9 +1217,9 @@ export default function AdminPanel({ userRole = [] }) {
 
       {/* SECTION UNIT */}
       {!loading && activeSubTab === "units" && (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "2rem" }}>
+        <div className="admin-split">
           {/* Form */}
-          <form onSubmit={handleUnitSubmit} className="weighing-form" style={{ background: "#f8fafc", padding: "1.5rem", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
+          <form onSubmit={handleUnitSubmit} className="weighing-form admin-card">
             <h3>{unitForm.id ? "✏️ Edit Unit" : "➕ Tambah Unit Kendaraan"}</h3>
             <label>
               Nama Unit
@@ -1272,9 +1272,9 @@ export default function AdminPanel({ userRole = [] }) {
 
       {/* SECTION CUSTOMER/SUPPLIER */}
       {!loading && activeSubTab === "customers" && (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "2rem" }}>
+        <div className="admin-split">
           {/* Form */}
-          <form onSubmit={handleCustomerSubmit} className="weighing-form" style={{ background: "#f8fafc", padding: "1.5rem", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
+          <form onSubmit={handleCustomerSubmit} className="weighing-form admin-card">
             <h3>{customerForm.id ? "✏️ Edit Customer/Supplier" : "➕ Tambah Customer/Supplier"}</h3>
             <p style={{ fontSize: "0.82rem", color: "#64748b", marginBottom: "1rem", lineHeight: 1.5, background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "8px", padding: "0.6rem 0.8rem" }}>
               💡 Data yang diisi di sini akan muncul sebagai pilihan <strong>dropdown</strong> di halaman <strong>Penimbangan</strong>, lengkap dengan alamat yang terisi otomatis.
@@ -1359,9 +1359,9 @@ export default function AdminPanel({ userRole = [] }) {
 
       {/* SECTION JENIS TIMBANGAN */}
       {isAdmin && !loading && activeSubTab === "weighing-types" && (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "2rem" }}>
+        <div className="admin-split">
           {/* Form */}
-          <form onSubmit={handleWeighingTypeSubmit} className="weighing-form" style={{ background: "#f8fafc", padding: "1.5rem", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
+          <form onSubmit={handleWeighingTypeSubmit} className="weighing-form admin-card">
             <h3>{weighingTypeForm.id ? "✏️ Edit Jenis Timbangan" : "➕ Tambah Jenis Timbangan"}</h3>
             <label>
               Nama Jenis Timbangan
@@ -1374,7 +1374,7 @@ export default function AdminPanel({ userRole = [] }) {
             <label>
               Potongan Berat Otomatis (%)
               <input type="number" min="0" max="100" step="0.01" value={weighingTypeForm.deduction_percent} onChange={e => setWeighingTypeForm({ ...weighingTypeForm, deduction_percent: e.target.value })} placeholder="0 = tidak ada potongan" />
-              <small style={{ color: "#64748b", fontSize: "0.78rem" }}>Netto Final = Selisih Gross-Tare × (1 - %/100)</small>
+              <small style={{ color: "#64748b", fontSize: "0.78rem" }}>Berat Bersih = (Berat Isi − Berat Kosong) × (1 - %/100)</small>
             </label>
             <label>
               Batas Berat Maks (kg)
@@ -1477,9 +1477,9 @@ export default function AdminPanel({ userRole = [] }) {
 
       {/* SECTION ALAT TIMBANGAN */}
       {isAdmin && !loading && activeSubTab === "scales" && (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "2rem" }}>
+        <div className="admin-split">
           {/* Form */}
-          <form onSubmit={handleScaleSubmit} className="weighing-form" style={{ background: "#f8fafc", padding: "1.5rem", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
+          <form onSubmit={handleScaleSubmit} className="weighing-form admin-card">
             <h3>{scaleForm.id ? "✏️ Edit Alat Timbangan" : "➕ Tambah Alat Timbangan"}</h3>
             <label>
               Nama Alat Timbangan
@@ -1601,8 +1601,8 @@ export default function AdminPanel({ userRole = [] }) {
 
       {/* SECTION KONFIGURASI DATABASE */}
       {isAdmin && !loading && activeSubTab === "database" && (
-        <div style={{ maxWidth: "600px", margin: "0 auto", background: "#f8fafc", padding: "2rem", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
-          <h3 style={{ marginBottom: "1.5rem" }}>⚙️ Konfigurasi Database Utama</h3>
+        <div className="admin-card admin-card--narrow">
+          <h3>⚙️ Konfigurasi Database Utama</h3>
           
           <form onSubmit={handleDatabaseSubmit} className="weighing-form">
             <label>
@@ -1706,9 +1706,9 @@ export default function AdminPanel({ userRole = [] }) {
 
       {/* SECTION PROFIL PERUSAHAAN (PEMILIK TIMBANGAN) */}
       {isAdmin && !loading && activeSubTab === "profile" && (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "2rem" }}>
+        <div className="admin-split">
           {/* Form Create / Edit */}
-          <form onSubmit={handleProfileSubmit} className="weighing-form" style={{ background: "#f8fafc", padding: "1.5rem", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
+          <form onSubmit={handleProfileSubmit} className="weighing-form admin-card">
             <h3>{profileForm.id ? "✏️ Edit Profil Perusahaan" : "➕ Tambah Profil Perusahaan"}</h3>
             <p style={{ fontSize: "0.82rem", color: "#64748b", marginBottom: "1rem", lineHeight: 1.5, background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "8px", padding: "0.6rem 0.8rem" }}>
               💡 Data profil PT ini akan muncul sebagai pilihan <strong>dropdown Nama PT</strong> di form timbang, dan alamatnya otomatis terisi pada transaksi serta kop kwitansi.
@@ -1871,9 +1871,9 @@ export default function AdminPanel({ userRole = [] }) {
         });
 
         return (
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "2rem" }}>
+          <div className="admin-split">
             {/* Form Master Harga */}
-            <form onSubmit={handlePriceListSubmit} className="weighing-form" style={{ background: "#f8fafc", padding: "1.5rem", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
+            <form onSubmit={handlePriceListSubmit} className="weighing-form admin-card">
               <h3>{priceListForm.id ? "✏️ Edit Master Harga" : "➕ Tambah Master Harga"}</h3>
               <p style={{ fontSize: "0.85rem", color: "#64748b", marginTop: "-0.5rem", marginBottom: "1rem" }}>
                 Harga per kg berdasarkan jenis muatan dan tanggal mulai berlaku efektif.

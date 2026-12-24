@@ -1,4 +1,6 @@
 "use client";
+import { formatNumber } from "../utils/format";
+import { STOCK_LABELS, stockDirection } from "../utils/stock";
 
 // frontend/src/components/PrintKwitansi.jsx
 // Cetak Kuitansi Formal (Format Lanskap A4 Sesuai Desain Kwitansi Referensi)
@@ -67,7 +69,7 @@ export default function PrintKwitansi({ transaction, siteProfile }) {
   const numTotalHarga = Number(total_harga) || 0;
   const numNetto = Number(berat_bersih_kg) || 0;
   const numBerat = Number(berat_kg) || 0;
-  const beratKg = (numNetto > 0 ? numNetto : numBerat).toFixed(2);
+  const beratKg = formatNumber(numNetto > 0 ? numNetto : numBerat);
 
   // Total uang pada kuitansi: ambil total_harga atau hitung dari (netto * harga_per_kg)
   const finalTotal = numTotalHarga > 0
@@ -159,7 +161,7 @@ export default function PrintKwitansi({ transaction, siteProfile }) {
                   </span>
                 ) : (
                   <span>
-                    Jasa penimbangan kendaraan {nomor_polisi} — {jenis_timbang === "gross" ? "Masuk (Gross)" : "Keluar (Tare)"}
+                    Jasa penimbangan kendaraan {nomor_polisi} — {STOCK_LABELS[stockDirection(transaction)] || (jenis_timbang === "gross" ? "Timbang 1" : "Timbang 2")}
                   </span>
                 )}
               </td>

@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 from django.db import models, transaction
 from django.contrib.auth.models import User
 from django.utils import timezone
@@ -155,7 +156,7 @@ class WeighingTransaction(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
     nomor_polisi = models.CharField(max_length=20)
-    nama_driver = models.CharField(max_length=100)
+    nama_driver = models.CharField(max_length=100, blank=True)
     jenis_muatan = models.CharField(max_length=100, blank=True)
     tujuan = models.CharField(max_length=100, blank=True)
     jenis_timbang = models.CharField(max_length=10, choices=JENIS_TIMBANG)
@@ -256,6 +257,9 @@ class WeighingTransaction(models.Model):
                     nomor_polisi=self.nomor_polisi,
                     jenis_timbang=lawan_jenis,
                     pasangan__isnull=True,
+                    # Jangan pasangkan dengan transaksi yang sudah selesai timbang kedua.
+                    berat_tara_kg__isnull=True,
+                    berat_bersih_kg__isnull=True,
                 )
                 .exclude(pk=self.pk)
                 # FIFO: pasangkan dengan trip yang PALING LAMA menunggu duluan,
@@ -285,14 +289,18 @@ class WeighingTransaction(models.Model):
             deduction_percent = max(
                 gross_tx.deduction_percent or 0, tare_tx.deduction_percent or 0
             )
-            berat_potongan = berat_bersih_sebelum_potongan * (deduction_percent / 100)
+            berat_potongan = (
+                berat_bersih_sebelum_potongan * Decimal(deduction_percent) / 100
+            )
             berat_bersih = berat_bersih_sebelum_potongan - berat_potongan
 
             # Hitung total harga jika harga_per_kg terisi
             harga_kg = gross_tx.harga_per_kg or tare_tx.harga_per_kg or 0
             if not harga_kg:
                 cargo_name = gross_tx.jenis_muatan or tare_tx.jenis_muatan
-                ref_dt = gross_tx.created_at or tare_tx.created_at or timezone.now()
+                ref_dt = timezone.localtime(
+                    gross_tx.created_at_local or tare_tx.created_at_local
+                )
                 if cargo_name:
                     pl = PriceList.get_price_for(cargo_name, ref_dt.date())
                     if pl:
@@ -407,3 +415,40 @@ class PriceList(models.Model):
             .order_by("-effective_date", "-created_at")
             .first()
         )
+
+
+class CashEntry(models.Model):
+    """
+    Catatan kas per gudang: pemasukan lain, pengeluaran, dan transfer.
+    Transfer disimpan satu baris (warehouse -> to_warehouse) supaya sisi keluar
+    dan masuk tidak mungkin berbeda.
+    """
+
+    TYPE_CHOICES = [
+        ("in", "Pemasukan"),
+        ("out", "Pengeluaran"),
+        ("transfer", "Transfer antar gudang"),
+    ]
+
+    date = models.DateField()
+    entry_type = models.CharField(max_length=8, choices=TYPE_CHOICES)
+    category = models.CharField(max_length=100)
+    description = models.CharField(max_length=255, blank=True, default="")
+    amount = models.DecimalField(max_digits=15, decimal_places=2)
+    # Untuk transfer: gudang asal.
+    warehouse = models.ForeignKey(
+        Warehouse, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    to_warehouse = models.ForeignKey(
+        Warehouse, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_by = models.CharField(max_length=150, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-date", "-created_at"]
+        indexes = [models.Index(fields=["date"])]
+
+    def __str__(self):
+        return f"{self.date} {self.get_entry_type_display()} {self.amount}"

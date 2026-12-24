@@ -126,6 +126,7 @@ export default function PageWrapper({ children, requireAdmin = false }) {
   }, []);
 
   const handleLogout = () => {
+    if (!navigator.onLine && !window.confirm("Sedang offline. Setelah keluar, Anda tidak bisa masuk lagi sampai ada internet. Tetap keluar?")) return;
     localStorage.removeItem("user_token");
     localStorage.removeItem("user_info");
     localStorage.removeItem("active_tab");

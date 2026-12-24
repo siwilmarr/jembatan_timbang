@@ -2,9 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { db } from "../db/db";
+import { fetchAllRows } from "../services/api";
+import WarehouseReport from "./WarehouseReport";
 import { exportTransactionsToExcel } from "../utils/exportExcel";
 import { exportTransactionsToPdf } from "../utils/exportPdf";
 import { API_BASE_URL } from "../config/env";
+import { formatKg, formatNumber, formatRupiah } from "../utils/format";
+import { STOCK_LABELS, stockKg, weighLabels } from "../utils/stock";
 
 export default function HistoryDashboard({ userRole, userWarehouse }) {
   const [history, setHistory] = useState([]);
@@ -147,15 +151,9 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
           url += `&warehouse_id=${selectedWarehouse}`;
         }
 
-        const res = await fetch(url, {
-          headers: {
-            Authorization: `Token ${userToken}`,
-          },
-        });
+        const serverTxs = await fetchAllRows(url, userToken);
 
-        if (res.ok) {
-          const responseData = await res.json();
-          const serverTxs = Array.isArray(responseData) ? responseData : (responseData.results || []);
+        if (serverTxs) {
           const serverIds = new Set(serverTxs.map((tx) => tx.id));
           const serverMap = new Map(serverTxs.map((tx) => [tx.id, tx]));
 
@@ -175,6 +173,8 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
 
           // A. Proses transaksi lokal
           for (const localTx of currentLocals) {
+            // Data yang belum terkirim jangan ditimpa versi server.
+            if (localTx.sync_status === "pending") continue;
             // Jika sudah tersinkron ke server, tetapi ID-nya tidak ada di server,
             // berarti data tersebut telah dihapus secara manual dari database server
             if (localTx.sync_status === "synced" && !serverIds.has(localTx.id)) {
@@ -272,15 +272,8 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
   // Desain baru: satu record Gross bisa memiliki berat_tara_kg (timbang ke-2 selesai).
   // Transaksi "selesai" = jenis_timbang "gross" dengan berat_tara_kg terisi, atau jenis_timbang "tare" (desain lama).
   const totalCount = history.length;
-  const totalGross = history
-    .filter((tx) => tx.jenis_timbang === "gross")
-    .reduce((sum, tx) => sum + parseFloat(tx.berat_kg || 0), 0);
-  const totalTare = history
-    .filter((tx) => tx.jenis_timbang === "tare")
-    .reduce((sum, tx) => sum + parseFloat(tx.berat_kg || 0), 0)
-    + history
-      .filter((tx) => tx.jenis_timbang === "gross" && tx.berat_tara_kg != null)
-      .reduce((sum, tx) => sum + parseFloat(tx.berat_tara_kg || 0), 0);
+  const totalMasuk = history.reduce((sum, tx) => sum + (stockKg(tx, "in") || 0), 0);
+  const totalKeluar = history.reduce((sum, tx) => sum + (stockKg(tx, "out") || 0), 0);
   const totalNetto = history
     .filter((tx) => tx.berat_bersih_kg != null)
     .reduce((sum, tx) => sum + parseFloat(tx.berat_bersih_kg || 0), 0);
@@ -547,23 +540,15 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
         summaryMap[key] = {
           category: key,
           count: 0,
-          gross: 0,
-          tare: 0,
+          masuk: 0,
+          keluar: 0,
           netto: 0,
         };
       }
 
       summaryMap[key].count += 1;
-      const berat = parseFloat(tx.berat_kg || 0);
-      if (tx.jenis_timbang === "gross") {
-        summaryMap[key].gross += berat;
-        // Desain baru: Gross yang sudah punya berat_tara_kg = siklus selesai
-        if (tx.berat_tara_kg != null) {
-          summaryMap[key].tare += parseFloat(tx.berat_tara_kg || 0);
-        }
-      } else if (tx.jenis_timbang === "tare") {
-        summaryMap[key].tare += berat;
-      }
+      summaryMap[key].masuk += stockKg(tx, "in") || 0;
+      summaryMap[key].keluar += stockKg(tx, "out") || 0;
 
       if (tx.berat_bersih_kg) {
         summaryMap[key].netto += parseFloat(tx.berat_bersih_kg);
@@ -594,6 +579,13 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
           onClick={() => setActiveTabType("summary")}
         >
           📊 Ringkasan (Summary)
+        </button>
+        <button
+          type="button"
+          className={`navbar__tab ${activeTabType === "warehouse" ? "navbar__tab--active" : ""}`}
+          onClick={() => setActiveTabType("warehouse")}
+        >
+          🏭 Laporan Gudang
         </button>
       </div>
 
@@ -663,23 +655,33 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
           <span className="stat-card__value">{totalCount}</span>
         </div>
         <div className="stat-card">
-          <span className="stat-card__title">Total Gross (Masuk)</span>
-          <span className="stat-card__value">{totalGross.toFixed(2)} kg</span>
+          <span className="stat-card__title">Total Barang Masuk</span>
+          <span className="stat-card__value">{formatKg(totalMasuk)}</span>
         </div>
         <div className="stat-card">
-          <span className="stat-card__title">Total Tare (Keluar)</span>
-          <span className="stat-card__value">{totalTare.toFixed(2)} kg</span>
+          <span className="stat-card__title">Total Barang Keluar</span>
+          <span className="stat-card__value">{formatKg(totalKeluar)}</span>
         </div>
         <div className="stat-card">
-          <span className="stat-card__title">Total Netto (Bersih)</span>
-          <span className="stat-card__value">{totalNetto.toFixed(2)} kg</span>
+          <span className="stat-card__title">Total Berat Bersih</span>
+          <span className="stat-card__value">{formatKg(totalNetto)}</span>
         </div>
       </section>
 
       {error && <div className="alert alert--error">{error}</div>}
       {success && <div className="alert alert--success">{success}</div>}
 
-      {activeTabType === "summary" ? (
+      {activeTabType === "warehouse" ? (
+        <WarehouseReport
+          transactions={history}
+          warehouses={warehouses}
+          selectedWarehouse={selectedWarehouse}
+          startDate={startDate}
+          endDate={endDate}
+          isAdmin={isAdmin}
+          token={userToken}
+        />
+      ) : activeTabType === "summary" ? (
         /* Tabel Summary (Agregasi) */
         <section className="history-dashboard__table-container">
           <table className="history-table">
@@ -687,10 +689,10 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
               <tr>
                 <th>Kategori ({groupByField === "warehouse_name" ? "Warehouse" : groupByField === "jenis_muatan" ? "Jenis Muatan" : groupByField === "tujuan" ? "Tujuan" : "Operator"})</th>
                 <th>Jumlah Transaksi</th>
-                <th>Total Gross</th>
-                <th>Total Tare</th>
-                <th>Total Netto</th>
-                <th style={{ width: "200px" }}>Proporsi Netto</th>
+                <th>Barang Masuk</th>
+                <th>Barang Keluar</th>
+                <th>Total Berat Bersih</th>
+                <th style={{ width: "200px" }}>Proporsi Berat Bersih</th>
               </tr>
             </thead>
             <tbody>
@@ -706,20 +708,20 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
                   const grandTotalNetto = summaryList.reduce((sum, item) => sum + item.netto, 0);
 
                   return summaryList.map((item, idx) => {
-                    const percentage = grandTotalNetto > 0 ? ((item.netto / grandTotalNetto) * 100).toFixed(1) : 0;
+                    const percentage = grandTotalNetto > 0 ? Math.round((item.netto / grandTotalNetto) * 1000) / 10 : 0;
                     return (
                       <tr key={idx}>
                         <td className="font-semibold">{item.category}</td>
                         <td>{item.count} timbangan</td>
-                        <td>{item.gross.toLocaleString("id-ID")} kg</td>
-                        <td>{item.tare.toLocaleString("id-ID")} kg</td>
-                        <td className="font-semibold">{item.netto.toLocaleString("id-ID")} kg</td>
+                        <td>{formatKg(item.masuk)}</td>
+                        <td>{formatKg(item.keluar)}</td>
+                        <td className="font-semibold">{formatKg(item.netto)}</td>
                         <td>
                           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                             <div style={{ flex: 1, height: "8px", background: "#e2e8f0", borderRadius: "999px", overflow: "hidden" }}>
                               <div style={{ height: "100%", width: `${percentage}%`, background: "#2563eb", borderRadius: "999px" }}></div>
                             </div>
-                            <span style={{ fontSize: "0.8rem", fontWeight: "600", color: "#475569", minWidth: "40px" }}>{percentage}%</span>
+                            <span style={{ fontSize: "0.8rem", fontWeight: "600", color: "#475569", minWidth: "40px" }}>{formatNumber(percentage)}%</span>
                           </div>
                         </td>
                       </tr>
@@ -761,10 +763,12 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
                   <th>Nama Driver</th>
                   <th>Unit</th>
                   <th>Customer/Supplier</th>
-                  <th>Jenis Timbang</th>
+                  <th>Tahap</th>
                   <th>Berat (kg)</th>
                   <th>Potongan</th>
-                  <th>Netto (kg)</th>
+                  <th>Berat Bersih (kg)</th>
+                  <th>Barang Masuk (kg)</th>
+                  <th>Barang Keluar (kg)</th>
                   <th>Harga/kg</th>
                   <th>Total Bayar</th>
                   <th>Muatan</th>
@@ -777,7 +781,7 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
               <tbody>
                 {filteredHistory.length === 0 ? (
                   <tr>
-                    <td colSpan={18} className="text-center text-muted">
+                    <td colSpan={20} className="text-center text-muted">
                       Tidak ada data penimbangan yang cocok dengan kriteria filter.
                     </td>
                   </tr>
@@ -799,27 +803,36 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
                       <td style={{ whiteSpace: "nowrap" }}>
                         <span className={`badge-type badge-type--${tx.jenis_timbang}`}>
                           {tx.jenis_timbang === "gross"
-                            ? tx.berat_tara_kg != null ? "Gross + Tare " : "Gross"
-                            : "Tare"}
+                            ? tx.berat_tara_kg != null ? "Selesai" : "Timbang 1"
+                            : "Timbang 2"}
                         </span>
                       </td>
                       <td className="font-semibold" style={{ whiteSpace: "nowrap" }}>
                         {tx.berat_tara_kg != null ? (
                           <div style={{ display: "flex", flexDirection: "column", gap: "2px", lineHeight: 1.4 }}>
-                            <span style={{ whiteSpace: "nowrap" }}>G: {tx.berat_kg} kg</span>
-                            <span style={{ whiteSpace: "nowrap" }}>T: {tx.berat_tara_kg} kg</span>
+                            <span style={{ whiteSpace: "nowrap" }}>{weighLabels(tx.berat_kg, tx.berat_tara_kg)[0]}: {formatKg(tx.berat_kg)}</span>
+                            <span style={{ whiteSpace: "nowrap" }}>{weighLabels(tx.berat_kg, tx.berat_tara_kg)[1]}: {formatKg(tx.berat_tara_kg)}</span>
                           </div>
                         ) : (
-                          `${tx.berat_kg} kg`
+                          formatKg(tx.berat_kg)
                         )}
                       </td>
                       <td className="font-semibold" style={{ color: tx.berat_potongan_kg ? "#b45309" : "#64748b", whiteSpace: "nowrap" }}>
-                        {tx.berat_potongan_kg ? `${tx.berat_potongan_kg} kg` : "-"}
+                        {Number(tx.berat_potongan_kg) ? formatKg(tx.berat_potongan_kg) : "-"}
                       </td>
-                      <td style={{ whiteSpace: "nowrap" }}>{tx.berat_bersih_kg ? `${tx.berat_bersih_kg} kg` : "-"}</td>
-                      <td style={{ whiteSpace: "nowrap" }}>{tx.harga_per_kg ? `Rp ${Number(tx.harga_per_kg).toLocaleString("id-ID")}` : "-"}</td>
+                      <td style={{ whiteSpace: "nowrap" }}>{tx.berat_bersih_kg != null ? formatKg(tx.berat_bersih_kg) : "-"}</td>
+                      {["in", "out"].map((direction) => (
+                        <td key={direction} style={{ whiteSpace: "nowrap" }}>
+                          {stockKg(tx, direction) != null ? (
+                            <span className={`badge ${direction === "in" ? "badge--success" : "badge--warning"}`} title={STOCK_LABELS[direction]}>
+                              {formatKg(stockKg(tx, direction))}
+                            </span>
+                          ) : "-"}
+                        </td>
+                      ))}
+                      <td style={{ whiteSpace: "nowrap" }}>{tx.harga_per_kg ? formatRupiah(tx.harga_per_kg) : "-"}</td>
                       <td className="font-semibold" style={{ color: tx.total_harga ? "#059669" : "#64748b", whiteSpace: "nowrap" }}>
-                        {tx.total_harga ? `Rp ${Number(tx.total_harga).toLocaleString("id-ID")}` : "-"}
+                        {tx.total_harga ? formatRupiah(tx.total_harga) : "-"}
                       </td>
                       <td>{tx.jenis_muatan || "-"}</td>
                       <td>{tx.tujuan || "-"}</td>

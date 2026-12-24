@@ -2,9 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { db } from "../db/db";
+import { fetchAllRows } from "../services/api";
+import CashEntries, { localDate } from "./CashEntries";
+import { summarizeByWarehouse } from "../utils/warehouseSummary";
 import { API_BASE_URL } from "../config/env";
 import { exportCashflowToExcel } from "../utils/exportExcel";
 import { exportCashflowToPdf } from "../utils/exportPdf";
+import { formatKg, formatNumber, formatRupiah } from "../utils/format";
 
 export default function CashflowDashboard({ userRole, userWarehouse }) {
   const isAdmin = userRole?.includes("Admin");
@@ -14,15 +18,17 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
   const [startDate, setStartDate] = useState(() => {
     const d = new Date();
     d.setDate(1); // awal bulan ini
-    return d.toISOString().slice(0, 10);
+    return localDate(d);
   });
-  const [endDate, setEndDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [endDate, setEndDate] = useState(() => localDate());
   const [selectedWarehouse, setSelectedWarehouse] = useState("");
   const [warehouses, setWarehouses] = useState([]);
 
   // --- State Data ---
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [cashEntries, setCashEntries] = useState([]);
+  const [cashUnavailable, setCashUnavailable] = useState(false);
 
   // --- Load warehouses ---
   useEffect(() => {
@@ -34,6 +40,22 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
       .then((data) => setWarehouses(Array.isArray(data) ? data : []))
       .catch(() => {});
   }, [userToken]);
+
+  // Catatan kas hanya ada di server (tidak disimpan offline).
+  const loadCashEntries = async () => {
+    const params = new URLSearchParams({ date_gte: startDate, date_lte: endDate });
+    if (selectedWarehouse) params.set("warehouse_id", selectedWarehouse);
+    try {
+      const res = await fetch(`${API_BASE_URL}/cash-entries/?${params}`, {
+        headers: { Authorization: `Token ${userToken}` },
+      });
+      setCashUnavailable(!res.ok);
+      setCashEntries(res.ok ? await res.json() : []);
+    } catch {
+      setCashUnavailable(true);
+      setCashEntries([]);
+    }
+  };
 
   // --- Load data ---
   const loadData = async () => {
@@ -80,10 +102,8 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
         let url = `${API_BASE_URL}/weighing/?created_at_local_gte=${encodeURIComponent(startIso)}&created_at_local_lte=${encodeURIComponent(endIso)}`;
         if (selectedWarehouse) url += `&warehouse_id=${selectedWarehouse}`;
 
-        const res = await fetch(url, { headers: { Authorization: `Token ${userToken}` } });
-        if (res.ok) {
-          const payload = await res.json();
-          const serverTxs = Array.isArray(payload) ? payload : (payload.results || []);
+        const serverTxs = await fetchAllRows(url, userToken);
+        if (serverTxs) {
           // Gabungkan: preferensikan data server
           const serverMap = new Map(serverTxs.map((tx) => [tx.id, tx]));
           const localIds = new Set(rows.map((tx) => tx.id));
@@ -100,8 +120,10 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
       rows = rows.filter((tx) => tx.berat_bersih_kg != null);
 
       setTransactions(rows);
+      await loadCashEntries();
     } catch (e) {
       console.error("Gagal memuat data cashflow:", e);
+      setCashUnavailable(true);
     } finally {
       setLoading(false);
     }
@@ -159,15 +181,24 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
     tanpaharga: transactions.filter((tx) => !tx.total_harga || Number(tx.total_harga) === 0).length,
   };
 
-  const fmt = (n) => `Rp ${Number(n).toLocaleString("id-ID")}`;
-  const fmtKg = (n) => `${Number(n).toLocaleString("id-ID")} kg`;
+  const warehouseSummary = summarizeByWarehouse({ transactions, cashEntries, warehouses, selectedWarehouse });
+
+  const totalOf = (field) => warehouseSummary.reduce((sum, row) => sum + row[field], 0);
+  const cashIn = totalOf("masuk");
+  const cashOut = totalOf("keluar");
+  const transferIn = totalOf("transferMasuk");
+  const transferOut = totalOf("transferKeluar");
+  const balance = totalOf("saldo");
+
+  const fmt = formatRupiah;
+  const fmtKg = formatKg;
 
   return (
-    <div className="history-dashboard">
+    <div className="history-dashboard history-dashboard--compact">
       {/* Header */}
       <header className="history-dashboard__header">
-        <h2>💰 Cashflow Pendapatan</h2>
-        <p>Laporan arus kas dari transaksi penimbangan yang telah selesai</p>
+        <h2>💰 Cashflow</h2>
+        <p>Pendapatan timbang ditambah kas masuk dan keluar</p>
       </header>
 
       {/* Filter */}
@@ -195,23 +226,23 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
           type="button"
           className="btn-export"
           onClick={loadData}
-          style={{ alignSelf: "flex-end", height: "46px" }}
+          style={{ alignSelf: "flex-end", height: "36px" }}
         >
           🔄 Muat Ulang
         </button>
         <button
           type="button"
           className="btn-export"
-          style={{ alignSelf: "flex-end", height: "46px", background: "linear-gradient(135deg,#16a34a,#15803d)", color: "#fff", border: "none" }}
-          onClick={() => exportCashflowToExcel({ dailySummary, customerSummary, muatanSummary, grandTotal, startDate, endDate })}
+          style={{ alignSelf: "flex-end", height: "36px", background: "linear-gradient(135deg,#16a34a,#15803d)", color: "#fff", border: "none" }}
+          onClick={() => exportCashflowToExcel({ dailySummary, customerSummary, muatanSummary, grandTotal, cashEntries, warehouseSummary, startDate, endDate })}
         >
           📁 Ekspor Excel
         </button>
         <button
           type="button"
           className="btn-export"
-          style={{ alignSelf: "flex-end", height: "46px", background: "linear-gradient(135deg,#dc2626,#b91c1c)", color: "#fff", border: "none" }}
-          onClick={() => exportCashflowToPdf({ dailySummary, customerSummary, muatanSummary, grandTotal, startDate, endDate })}
+          style={{ alignSelf: "flex-end", height: "36px", background: "linear-gradient(135deg,#dc2626,#b91c1c)", color: "#fff", border: "none" }}
+          onClick={() => exportCashflowToPdf({ dailySummary, customerSummary, muatanSummary, grandTotal, cashEntries, warehouseSummary, startDate, endDate })}
         >
           📕 Ekspor PDF
         </button>
@@ -224,13 +255,39 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
           <span className="stat-card__value">{grandTotal.count}</span>
         </div>
         <div className="stat-card">
-          <span className="stat-card__title">Total Netto</span>
+          <span className="stat-card__title">Total Berat Bersih</span>
           <span className="stat-card__value">{fmtKg(grandTotal.netto)}</span>
         </div>
         <div className="stat-card" style={{ background: "linear-gradient(135deg,#f0fdf4,#dcfce7)", borderColor: "#86efac" }}>
           <span className="stat-card__title">Total Pendapatan</span>
           <span className="stat-card__value" style={{ color: "#16a34a" }}>{fmt(grandTotal.pendapatan)}</span>
         </div>
+        <div className="stat-card">
+          <span className="stat-card__title">Kas Masuk Lain</span>
+          <span className="stat-card__value">{cashUnavailable ? "—" : fmt(cashIn)}</span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-card__title">Pengeluaran</span>
+          <span className="stat-card__value" style={{ color: "#dc2626" }}>{cashUnavailable ? "—" : fmt(cashOut)}</span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-card__title">Saldo Periode</span>
+          <span className="stat-card__value" style={{ color: balance < 0 ? "#dc2626" : "#16a34a" }}>
+            {cashUnavailable ? "—" : fmt(balance)}
+          </span>
+        </div>
+        {selectedWarehouse && (
+          <>
+            <div className="stat-card">
+              <span className="stat-card__title">Transfer Masuk</span>
+              <span className="stat-card__value">{cashUnavailable ? "—" : fmt(transferIn)}</span>
+            </div>
+            <div className="stat-card">
+              <span className="stat-card__title">Transfer Keluar</span>
+              <span className="stat-card__value">{cashUnavailable ? "—" : fmt(transferOut)}</span>
+            </div>
+          </>
+        )}
         {grandTotal.tanpaharga > 0 && (
           <div className="stat-card" style={{ background: "#fff7ed", borderColor: "#fdba74" }}>
             <span className="stat-card__title">⚠️ Belum Ada Harga</span>
@@ -239,27 +296,71 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
         )}
       </section>
 
+      {!loading && !cashUnavailable && warehouseSummary.length > 0 && (
+        <section className="history-dashboard__table-container">
+          <div className="cash-entries__header">
+            <h3>🏭 Saldo per Gudang</h3>
+          </div>
+          <table className="history-table">
+            <thead>
+              <tr>
+                <th>Gudang</th>
+                <th>Pendapatan Timbang</th>
+                <th>Kas Masuk</th>
+                <th>Pengeluaran</th>
+                <th>Transfer Masuk</th>
+                <th>Transfer Keluar</th>
+                <th>Saldo Periode</th>
+              </tr>
+            </thead>
+            <tbody>
+              {warehouseSummary.map((row) => (
+                <tr key={row.id}>
+                  <td className="font-semibold">{row.name}</td>
+                  <td>{fmt(row.pendapatan)}</td>
+                  <td>{fmt(row.masuk)}</td>
+                  <td>{fmt(row.keluar)}</td>
+                  <td>{fmt(row.transferMasuk)}</td>
+                  <td>{fmt(row.transferKeluar)}</td>
+                  <td className="font-semibold" style={{ color: row.saldo < 0 ? "#dc2626" : "#16a34a" }}>{fmt(row.saldo)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      <CashEntries
+        entries={cashEntries}
+        warehouses={warehouses}
+        defaultWarehouse={selectedWarehouse}
+        token={userToken}
+        loading={loading}
+        unavailable={cashUnavailable}
+        onChanged={loadCashEntries}
+      />
+
       {/* Grafik Batang Pendapatan Harian */}
       {!loading && dailySummary.length > 0 && (
         <section className="history-dashboard__table-container" style={{ marginTop: "1.5rem" }}>
           <h3 style={{ padding: "1rem 1.5rem 0.5rem", margin: 0, fontSize: "1rem", fontWeight: 700, color: "#1e293b" }}>
             📊 Grafik Pendapatan Per Hari
           </h3>
-          <div style={{ padding: "1rem 1.5rem 1.5rem", overflowX: "auto" }}>
+          <div style={{ padding: "0.4rem 0.7rem", overflowX: "auto" }}>
             {/* Label sumbu Y (opsional petunjuk) */}
-            <p style={{ fontSize: "0.75rem", color: "#94a3b8", margin: "0 0 0.75rem 0" }}>
+            <p style={{ fontSize: "0.75rem", color: "#94a3b8", margin: "0 0 0.3rem 0" }}>
               Tinggi batang mencerminkan total pendapatan per hari. Arahkan kursor ke batang untuk melihat detail.
             </p>
-            <div style={{ display: "flex", alignItems: "flex-end", gap: "8px", minHeight: "180px", paddingBottom: "0.5rem", borderBottom: "2px solid #e2e8f0" }}>
+            <div style={{ display: "flex", alignItems: "flex-end", gap: "8px", minHeight: "95px", paddingBottom: "0.5rem", borderBottom: "2px solid #e2e8f0" }}>
               {(() => {
                 const maxPendapatan = Math.max(...dailySummary.map((d) => d.pendapatan), 1);
                 return dailySummary.map((day, idx) => {
-                  const heightPct = (day.pendapatan / maxPendapatan) * 160; // max 160px
+                  const heightPct = (day.pendapatan / maxPendapatan) * 70; // max 70px
                   const heightPx = Math.max(heightPct, 4); // minimal 4px agar terlihat
                   return (
                     <div
                       key={idx}
-                      title={`${day.date}\nPendapatan: ${fmt(day.pendapatan)}\nTransaksi: ${day.count}\nNetto: ${fmtKg(day.netto)}`}
+                      title={`${day.date}\nPendapatan: ${fmt(day.pendapatan)}\nTransaksi: ${day.count}\nBerat Bersih: ${fmtKg(day.netto)}`}
                       style={{
                         flex: "1 1 0",
                         minWidth: "32px",
@@ -274,9 +375,9 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
                       {/* Nilai di atas batang */}
                       <span style={{ fontSize: "0.65rem", color: "#475569", fontWeight: 600, textAlign: "center", lineHeight: 1.2 }}>
                         {day.pendapatan >= 1_000_000
-                          ? `${(day.pendapatan / 1_000_000).toFixed(1)}jt`
+                          ? `${formatNumber(Math.round(day.pendapatan / 100_000) / 10)}jt`
                           : day.pendapatan >= 1_000
-                          ? `${(day.pendapatan / 1_000).toFixed(0)}rb`
+                          ? `${formatNumber(Math.round(day.pendapatan / 1_000))}rb`
                           : fmt(day.pendapatan)}
                       </span>
                       {/* Batang */}
@@ -325,7 +426,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
               <tr>
                 <th>Tanggal</th>
                 <th>Jumlah Transaksi</th>
-                <th>Total Netto</th>
+                <th>Total Berat Bersih</th>
                 <th>Total Pendapatan</th>
                 <th>Rata-rata / Transaksi</th>
               </tr>
@@ -383,7 +484,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
                 <th>#</th>
                 <th>Customer / Supplier</th>
                 <th>Jumlah Transaksi</th>
-                <th>Total Netto</th>
+                <th>Total Berat Bersih</th>
                 <th>Total Pendapatan</th>
                 <th>Proporsi</th>
               </tr>
@@ -398,7 +499,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
               ) : (
                 customerSummary.map((item, idx) => {
                   const pct = grandTotal.pendapatan > 0
-                    ? ((item.pendapatan / grandTotal.pendapatan) * 100).toFixed(1)
+                    ? Math.round((item.pendapatan / grandTotal.pendapatan) * 1000) / 10
                     : 0;
                   return (
                     <tr key={idx}>
@@ -412,7 +513,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
                           <div style={{ flex: 1, height: "8px", background: "#e2e8f0", borderRadius: "999px", overflow: "hidden" }}>
                             <div style={{ height: "100%", width: `${pct}%`, background: "#16a34a", borderRadius: "999px" }} />
                           </div>
-                          <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#475569", minWidth: "40px" }}>{pct}%</span>
+                          <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#475569", minWidth: "40px" }}>{formatNumber(pct)}%</span>
                         </div>
                       </td>
                     </tr>
@@ -438,9 +539,9 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
                 <th>#</th>
                 <th>Jenis Muatan</th>
                 <th>Jumlah Transaksi</th>
-                <th>Total Netto</th>
+                <th>Total Berat Bersih</th>
                 <th>Total Pendapatan</th>
-                <th>Proporsi Netto</th>
+                <th>Proporsi Berat Bersih</th>
               </tr>
             </thead>
             <tbody>
@@ -454,7 +555,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
                 muatanSummary.map((item, idx) => {
                   const grandNetto = muatanSummary.reduce((s, m) => s + m.netto, 0);
                   const pct = grandNetto > 0
-                    ? ((item.netto / grandNetto) * 100).toFixed(1)
+                    ? Math.round((item.netto / grandNetto) * 1000) / 10
                     : 0;
                   return (
                     <tr key={idx}>
@@ -468,7 +569,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
                           <div style={{ flex: 1, height: "8px", background: "#e2e8f0", borderRadius: "999px", overflow: "hidden" }}>
                             <div style={{ height: "100%", width: `${pct}%`, background: "#2563eb", borderRadius: "999px" }} />
                           </div>
-                          <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#475569", minWidth: "40px" }}>{pct}%</span>
+                          <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#475569", minWidth: "40px" }}>{formatNumber(pct)}%</span>
                         </div>
                       </td>
                     </tr>

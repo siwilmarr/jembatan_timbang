@@ -15,6 +15,7 @@ from .views import (
     SiteProfileView,
     SiteProfileViewSet,
     PriceListViewSet,
+    CashEntryViewSet,
 )
 
 router = DefaultRouter()
@@ -30,6 +31,8 @@ router.register(r"scales", WeighingScaleViewSet, basename="scale")
 router.register(r"site-profiles", SiteProfileViewSet, basename="site-profile-list")
 router.register(r"price-lists", PriceListViewSet, basename="price-list")
 router.register(r"price-list", PriceListViewSet, basename="price-list-alt")
+
+router.register(r"cash-entries", CashEntryViewSet, basename="cash-entry")
 
 urlpatterns = [
     path("login/", CustomObtainAuthToken.as_view(), name="login"),

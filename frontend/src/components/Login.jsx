@@ -53,7 +53,9 @@ export default function Login({ onLoginSuccess }) {
       // Trigger callback sukses
       onLoginSuccess(data.token, data);
     } catch (err) {
-      setError(err.message);
+      setError(err instanceof TypeError
+        ? "Tidak ada koneksi ke server. Masuk pertama kali perlu internet."
+        : err.message);
     } finally {
       setLoading(false);
     }

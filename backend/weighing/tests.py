@@ -1,0 +1,166 @@
+import uuid
+from unittest import mock
+
+from django.conf import settings
+from django.contrib.auth.models import Group, User
+from django.test import override_settings
+from rest_framework.test import APITestCase
+
+from .models import CashEntry, UserProfile, Warehouse, WeighingTransaction
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class OperatorOverwriteTests(APITestCase):
+    def setUp(self):
+        warehouse = Warehouse.objects.create(name="Utara", code="U")
+        self.operator = User.objects.create_user("op", password="x")
+        self.operator.groups.add(Group.objects.get(name="Operator"))
+        UserProfile.objects.create(user=self.operator, warehouse=warehouse)
+        self.admin = User.objects.create_user("adm", password="x")
+        self.admin.groups.add(Group.objects.get(name="Admin"))
+        self.client.force_authenticate(self.operator)
+        self.first = {
+            "id": str(uuid.uuid4()),
+            "nomor_polisi": "B 1234 CD",
+            "nama_driver": "Budi",
+            "jenis_timbang": "gross",
+            "berat_kg": "20000.00",
+            "harga_per_kg": "1000.00",
+            "created_at_local": "2026-01-01T08:00:00+07:00",
+        }
+        self.second = {**self.first, "berat_tara_kg": "8000.00"}
+
+    def sync(self, payload):
+        return self.client.post("/api/weighing/sync/", [payload], format="json").data
+
+    def row(self):
+        return WeighingTransaction.objects.get(pk=self.first["id"])
+
+    def test_second_weigh_and_retries(self):
+        self.assertEqual(self.sync(self.first)["synced_count"], 1)
+        self.assertEqual(self.sync(self.first)["synced_count"], 1)
+        self.assertEqual(self.sync(self.second)["synced_count"], 1)
+        self.assertEqual(self.sync(self.second)["synced_count"], 1)
+        self.assertEqual(self.row().berat_bersih_kg, 12000)
+
+    def test_operator_cannot_change_first_weight(self):
+        self.sync(self.first)
+        self.assertEqual(self.sync({**self.first, "berat_kg": "1.00"})["failed_count"], 1)
+        self.assertEqual(self.row().berat_kg, 20000)
+
+    def test_operator_cannot_change_finished_transaction(self):
+        self.sync(self.second)
+        for change in (
+            {"berat_tara_kg": "9000.00"},
+            {"harga_per_kg": "1.00"},
+            {"berat_tara_kg": None},
+        ):
+            with self.subTest(change):
+                self.assertEqual(self.sync({**self.second, **change})["failed_count"], 1)
+        response = self.client.post(
+            "/api/weighing/", {**self.second, "berat_kg": "1.00"}, format="json"
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.row().total_harga, 12_000_000)
+
+    def test_admin_can_still_correct(self):
+        self.sync(self.second)
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.sync({**self.second, "berat_tara_kg": "9000.00"})["synced_count"], 1)
+        self.assertEqual(self.row().berat_bersih_kg, 11000)
+
+    def test_db_config_superuser_only(self):
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.get("/api/db-config/").status_code, 403)
+        self.assertEqual(self.client.post("/api/db-config/", {}).status_code, 403)
+
+    def test_db_config_does_not_send_old_password_to_new_host(self):
+        self.client.force_authenticate(User.objects.create_superuser("root", password="x"))
+        current = {"ENGINE": "django.db.backends.postgresql", "HOST": "db", "PORT": "5432",
+                   "USER": "u", "PASSWORD": "rahasia", "NAME": "n"}
+        with mock.patch("weighing.views.os.path.exists", return_value=False), mock.patch.dict(
+            "django.conf.settings.DATABASES",
+            {"default": {**settings.DATABASES["default"], **current}},
+        ):
+            response = self.client.post(
+                "/api/db-config/", {**current, "HOST": "lain", "PASSWORD": "********"}, format="json"
+            )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("password wajib diisi ulang", response.data["detail"])
+
+    def test_pairing_without_price_does_not_crash(self):
+        first = {**self.first, "harga_per_kg": "0", "jenis_muatan": "Pasir"}
+        self.sync(first)
+        tare = {**first, "id": str(uuid.uuid4()), "jenis_timbang": "tare", "berat_kg": "8000.00"}
+        result = self.sync(tare)
+        self.assertEqual(result["synced_count"], 1, result["failed"])
+        self.assertEqual(self.row().berat_bersih_kg, 12000)
+
+    def test_one_broken_item_does_not_block_the_batch(self):
+        other = {**self.first, "id": str(uuid.uuid4()), "nomor_polisi": "B 9 ZZ"}
+        original = WeighingTransaction.try_pair
+
+        def boom(tx):
+            if tx.nomor_polisi == "B 9 ZZ":
+                raise RuntimeError("rusak")
+            return original(tx)
+
+        with mock.patch.object(WeighingTransaction, "try_pair", boom), self.assertLogs("weighing.views"):
+            result = self.client.post("/api/weighing/sync/", [other, self.first], format="json").data
+        self.assertEqual((result["synced_count"], result["failed_count"]), (1, 1))
+        self.assertFalse(WeighingTransaction.objects.filter(pk=other["id"]).exists())
+
+    def test_transfer_between_warehouses(self):
+        source = Warehouse.objects.get(code="U")
+        target = Warehouse.objects.create(name="Selatan", code="S")
+        other = Warehouse.objects.create(name="Barat", code="B")
+        self.client.force_authenticate(self.admin)
+        url = "/api/cash-entries/"
+        data = {"date": "2026-01-05", "entry_type": "transfer", "category": "Transfer",
+                "amount": "1000", "warehouse": source.pk}
+        self.assertEqual(self.client.post(url, data).status_code, 400)
+        self.assertEqual(self.client.post(url, {**data, "to_warehouse": source.pk}).status_code, 400)
+        created = self.client.post(url, {**data, "to_warehouse": target.pk})
+        self.assertEqual(created.status_code, 201)
+        for warehouse, count in ((source, 1), (target, 1), (other, 0)):
+            self.assertEqual(len(self.client.get(url, {"warehouse_id": warehouse.pk}).data), count)
+        self.assertEqual(self.client.delete(f"/api/warehouses/{target.pk}/").status_code, 400)
+        changed = self.client.patch(f"{url}{created.data['id']}/", {"entry_type": "out"})
+        self.assertIsNone(changed.data["to_warehouse"])
+
+    def test_cash_entry_crud_is_admin_only(self):
+        url = "/api/cash-entries/"
+        data = {"warehouse": Warehouse.objects.get(code="U").pk,"date": "2026-01-05", "entry_type": "out", "category": "Solar", "amount": "50000"}
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.post(url, data).status_code, 403)
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.post(url, {**data, "amount": "0"}).status_code, 400)
+        created = self.client.post(url, data)
+        self.assertEqual((created.status_code, created.data["created_by"]), (201, "adm"))
+        detail = f"{url}{created.data['id']}/"
+        self.assertEqual(self.client.patch(detail, {"amount": "75000"}).data["amount"], "75000.00")
+        self.assertEqual(len(self.client.get(url, {"date_gte": "2026-01-06"}).data), 0)
+        self.assertEqual(len(self.client.get(url, {"date_lte": "2026-01-05"}).data), 1)
+        self.assertEqual(self.client.delete(detail).status_code, 204)
+        self.assertEqual(CashEntry.objects.count(), 0)
+
+    def test_driver_is_optional(self):
+        self.assertEqual(self.sync({**self.first, "nama_driver": ""})["synced_count"], 1)
+
+    def test_stock_in_and_out_with_opening_balance(self):
+        def weigh(day, first, second):
+            data = {**self.first, "id": str(uuid.uuid4()), "jenis_muatan": "Sawit",
+                    "created_at_local": f"2026-01-{day}T08:00:00+07:00",
+                    "berat_kg": first, "berat_tara_kg": second}
+            self.assertEqual(self.sync(data)["synced_count"], 1)
+
+        weigh("01", "20000", "8000")   # masuk 12000 sebelum periode
+        weigh("10", "15000", "8000")   # masuk 7000
+        weigh("11", "8000", "13000")   # keluar 5000
+        url = "/api/weighing/stock/"
+        self.assertEqual(self.client.get(url).status_code, 400)
+        [row] = self.client.get(url, {"date_gte": "2026-01-05", "date_lte": "2026-01-31"}).data
+        self.assertEqual(
+            (row["stok_awal"], row["masuk"], row["keluar"], row["stok_akhir"], row["transaksi"]),
+            (12000, 7000, 5000, 14000, 2),
+        )

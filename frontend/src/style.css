@@ -1164,7 +1164,7 @@ select:focus {
 
   .ticket-formal-weight-row {
     display: grid;
-    grid-template-columns: 38px 8px 70px 100px 52px 1fr;
+    grid-template-columns: 58px 8px 70px 100px 52px 1fr;
     align-items: center;
     gap: 2px;
     min-height: 14px;
@@ -2711,6 +2711,716 @@ select:focus {
 
   .weight-display__val {
     font-size: 2.2rem;
+  }
+}
+
+
+/* === Panel timbang compact === */
+.dashboard--compact .scale-panel__connection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.dashboard--compact .scale-panel__connection button {
+  width: auto;
+}
+
+.dashboard--compact .scale-panel__connection .scale-panel__status {
+  margin-left: auto;
+}
+
+.dashboard--compact .scale-panel__readouts {
+  grid-template-columns: minmax(220px, 1fr) 2fr;
+}
+
+.dashboard--compact .weight-display__val {
+  font-size: 2.6rem;
+}
+
+.locked-display {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0.4rem 0.7rem;
+  border: 2px dashed #94a3b8;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #64748b;
+}
+
+.locked-display--on {
+  border: 2px solid #16a34a;
+  background: #dcfce7;
+  color: #14532d;
+}
+
+.locked-display__label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.locked-display__val {
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+
+.locked-display--on .locked-display__val {
+  font-size: 2.4rem;
+}
+
+.dashboard--compact .locked-display button {
+  padding: 0.2rem 0.6rem;
+  font-size: 0.76rem;
+}
+
+.dashboard--compact .scale-panel__actions {
+  grid-template-columns: 2fr 1fr 1fr 1fr;
+  gap: 0.4rem;
+}
+
+.dashboard--compact .scale-panel__actions .btn-lock {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.serial-alert {
+  padding: 0.45rem 0.75rem;
+  border: 1px solid #fca5a5;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 0.85rem;
+}
+
+.serial-alert ol {
+  margin: 0.3rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.rejected-list {
+  list-style: none;
+  margin: 0;
+  padding: 0.35rem 0 0;
+}
+
+.rejected-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.2rem 0;
+}
+
+.rejected-list button {
+  flex: 0 0 auto;
+  padding: 0.3rem 0.55rem;
+  font-size: 0.76rem;
+}
+
+.pending-second-weigh--rejected {
+  border-color: #fca5a5;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+@media (max-width: 640px) {
+  .dashboard--compact .scale-panel__readouts {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard--compact .scale-panel__actions {
+    grid-template-columns: 1fr 1fr 1fr !important;
+  }
+
+  .dashboard--compact .scale-panel__actions .btn-lock {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Tombol sekunder tetap terbaca saat hover/nonaktif */
+.dashboard--compact button.btn-secondary:hover:not(:disabled) {
+  background: #e2e8f0;
+}
+
+.dashboard--compact button.btn-secondary:disabled {
+  background: #f1f5f9;
+  opacity: 0.5;
+}
+
+/* === Cashflow compact === */
+.history-dashboard--compact .history-dashboard__stats {
+  gap: 0.5rem;
+}
+
+.history-dashboard--compact .stat-card {
+  padding: 0.6rem 0.8rem;
+}
+
+.history-dashboard--compact .stat-card__value {
+  font-size: 1.15rem;
+}
+
+.history-dashboard--compact .history-table th,
+.history-dashboard--compact .history-table td {
+  padding: 0.45rem 0.7rem;
+}
+
+.cash-entries__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.8rem;
+}
+
+.cash-entries__header h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: #1e293b;
+}
+
+.cash-entries__header button {
+  padding: 0.4rem 0.75rem;
+  font-size: 0.82rem;
+}
+
+.cash-entries__empty {
+  padding: 1rem;
+  text-align: center;
+  color: #64748b;
+}
+
+.history-dashboard--compact .modal-content {
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 1.25rem;
+}
+
+.history-dashboard--compact .modal-form {
+  gap: 0.6rem;
+  margin-top: 0.8rem;
+}
+
+.dashboard--compact .weighing-form__warehouse-badge {
+  padding: 0.3rem 0.75rem;
+  margin-bottom: 0.4rem;
+}
+
+.history-dashboard--compact .history-dashboard__stats {
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+}
+
+/* ============================================================
+   Mode compact: layar timbang muat tanpa scroll di 1366-1536px
+   ============================================================ */
+.dashboard__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  margin-bottom: 0.4rem;
+}
+
+.dashboard__toolbar h1 {
+  margin: 0 auto 0 0;
+  font-size: 1.1rem;
+}
+
+.scale-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+}
+
+.scale-bar__label {
+  font-weight: 600;
+  color: #475569;
+}
+
+.scale-bar select {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 0.8rem;
+}
+
+.dashboard--compact .dashboard__toolbar .settings-panel,
+.dashboard--compact .dashboard__toolbar .debug-panel {
+  margin: 0;
+}
+
+.dashboard__toolbar .settings-panel:has(.settings-panel__body),
+.dashboard__toolbar .debug-panel:has(.debug-panel__body, pre) {
+  flex-basis: 100%;
+}
+
+.dashboard__toolbar .sync-status {
+  padding: 0.25rem 0.65rem;
+  font-size: 0.78rem;
+}
+
+.dashboard.dashboard--compact {
+  padding: 0.5rem 0.7rem;
+}
+
+.dashboard--compact .dashboard__scale-panel {
+  padding: 0.4rem 0.6rem;
+  gap: 0.35rem;
+  margin-bottom: 0.4rem;
+}
+
+.dashboard--compact .weight-display__val {
+  font-size: 2.2rem;
+}
+
+.dashboard--compact .locked-display--on .locked-display__val {
+  font-size: 2rem;
+}
+
+.dashboard--compact .locked-display {
+  padding: 0.25rem 0.6rem;
+  gap: 0.1rem;
+}
+
+.dashboard--compact .weighing-form--compact {
+  gap: 0.4rem;
+}
+
+.dashboard--compact .weighing-form__grid-sections {
+  gap: 0.5rem;
+}
+
+.dashboard--compact .weighing-form__section-card {
+  padding: 0.4rem 0.6rem;
+  gap: 0.3rem;
+}
+
+.dashboard--compact .weighing-form__field {
+  gap: 0.15rem;
+}
+
+.dashboard--compact .weighing-form--compact input,
+.dashboard--compact .weighing-form--compact select {
+  height: 30px;
+  min-height: 0;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.82rem;
+}
+
+.dashboard--compact .weighing-form__footer {
+  padding: 0.3rem 0.6rem;
+  margin-top: 0;
+}
+
+.dashboard--compact .weighing-form__footer button[type="submit"] {
+  padding: 0.4rem 0.9rem;
+  font-size: 0.85rem;
+}
+
+/* Gudang sudah tampil di sidebar pada layar lebar */
+@media (min-width: 993px) {
+  .main-content {
+    padding: 0.6rem;
+  }
+
+  .dashboard--compact .weighing-form__warehouse-badge {
+    display: none;
+  }
+}
+
+/* === Riwayat & Cashflow compact === */
+.history-dashboard {
+  padding: 0.7rem 0.9rem;
+  border-radius: 10px;
+}
+
+.history-dashboard__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin-bottom: 0.5rem;
+}
+
+.history-dashboard__header h2 {
+  font-size: 1.15rem;
+  margin: 0;
+}
+
+.history-dashboard__header p {
+  font-size: 0.8rem;
+}
+
+.history-dashboard .history-dashboard__filters {
+  gap: 0.5rem;
+  padding: 0.5rem 0.6rem;
+  margin-bottom: 0.5rem;
+  border-radius: 8px;
+  align-items: flex-end;
+}
+
+.history-dashboard .history-dashboard__filters label {
+  min-width: 140px;
+  gap: 0.15rem;
+  font-size: 0.75rem;
+}
+
+.history-dashboard .history-dashboard__filters label > input,
+.history-dashboard .history-dashboard__filters label > select {
+  height: 30px;
+  min-height: 0;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.82rem;
+}
+
+.history-dashboard .history-dashboard__filters button {
+  height: 30px !important;
+  min-height: 0;
+  padding: 0 0.7rem;
+  font-size: 0.78rem;
+  border-radius: 6px;
+}
+
+.history-dashboard .history-dashboard__stats {
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+
+.history-dashboard .stat-card {
+  padding: 0.35rem 0.6rem;
+  gap: 0.05rem;
+  border-radius: 8px;
+}
+
+.history-dashboard .stat-card__title {
+  font-size: 0.65rem;
+}
+
+.history-dashboard .stat-card__value {
+  font-size: 0.95rem;
+}
+
+.history-dashboard .history-dashboard__table-container {
+  margin-top: 0.5rem !important;
+  border-radius: 8px;
+}
+
+.history-dashboard .history-table th,
+.history-dashboard .history-table td {
+  padding: 0.3rem 0.55rem;
+  font-size: 0.8rem;
+}
+
+.history-dashboard .history-dashboard__table-container h3 {
+  padding: 0.4rem 0.6rem !important;
+  font-size: 0.88rem !important;
+}
+
+.history-dashboard .cash-entries__header {
+  padding: 0;
+}
+
+.history-dashboard .cash-entries__header button {
+  margin-right: 0.5rem;
+  padding: 0.25rem 0.6rem;
+}
+
+.history-dashboard .table-actions button {
+  padding: 0.15rem 0.5rem;
+  font-size: 0.74rem;
+}
+
+.scale-bar select {
+  width: auto;
+  max-width: 260px;
+}
+
+/* Tabel lebar digulir di dalam kartunya, bukan melebarkan halaman */
+.main-content,
+.history-dashboard {
+  min-width: 0;
+}
+
+.history-dashboard .history-dashboard__table-container {
+  overflow-x: auto;
+}
+
+.history-dashboard .navbar__tabs {
+  margin-bottom: 0.5rem !important;
+}
+
+.history-dashboard .navbar__tab {
+  padding: 0.3rem 0.7rem;
+  font-size: 0.82rem;
+}
+
+.history-dashboard .history-dashboard__controls {
+  margin-bottom: 0.5rem;
+  gap: 0.5rem;
+}
+
+.history-dashboard .history-dashboard__controls .search-input,
+.history-dashboard .history-dashboard__controls button,
+.history-dashboard .report-actions button {
+  min-height: 0;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.8rem;
+}
+
+.report-actions {
+  display: flex;
+  gap: 0.4rem;
+  padding-right: 0.5rem;
+}
+
+.history-dashboard .report-total td {
+  font-weight: 700;
+  border-top: 2px solid #e2e8f0;
+}
+
+/* === Panel timbang besar, di bawah kartu data === */
+.dashboard--compact .dashboard__scale-panel {
+  padding: 0.8rem;
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.dashboard--compact .scale-panel__connection button {
+  padding: 0.65rem 1rem;
+  font-size: 1rem;
+}
+
+.dashboard--compact .scale-panel__status .badge {
+  padding: 0.3rem 0.7rem;
+  font-size: 0.85rem;
+}
+
+.dashboard--compact .weight-display,
+.dashboard--compact .locked-display {
+  min-height: 9rem;
+  justify-content: center;
+}
+
+.dashboard--compact .weight-display__val {
+  font-size: 4.2rem;
+}
+
+.dashboard--compact .locked-display__val {
+  font-size: 1.8rem;
+}
+
+.dashboard--compact .locked-display--on .locked-display__val {
+  font-size: 3.2rem;
+}
+
+.dashboard--compact .scale-panel__actions {
+  gap: 0.6rem;
+}
+
+.dashboard--compact .scale-panel__actions button {
+  min-height: 3.8rem;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.dashboard--compact .scale-panel__actions .btn-lock {
+  font-size: 1.35rem;
+}
+
+@media (max-width: 640px) {
+  .dashboard--compact .weight-display__val {
+    font-size: 3rem;
+  }
+}
+
+/* === Panel Admin compact & responsif === */
+.admin-panel {
+  padding: 0.6rem 0.75rem;
+  min-width: 0;
+}
+
+.admin-panel .history-dashboard__header {
+  margin-bottom: 0.5rem;
+}
+
+.admin-panel .navbar__tabs {
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-bottom: 0.6rem;
+  border-radius: 10px;
+}
+
+.admin-panel .navbar__tab {
+  padding: 0.35rem 0.7rem;
+  font-size: 0.82rem;
+  white-space: nowrap;
+  border-radius: 8px;
+}
+
+.admin-split {
+  display: grid;
+  grid-template-columns: minmax(230px, 290px) minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.admin-split > * {
+  min-width: 0;
+}
+
+.admin-panel .admin-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 0.75rem;
+  gap: 0.5rem;
+}
+
+.admin-panel .admin-card--narrow {
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+.admin-panel .weighing-form {
+  gap: 0.5rem;
+}
+
+.admin-panel h3 {
+  margin: 0 0 0.25rem;
+  font-size: 0.98rem;
+}
+
+.admin-panel .weighing-form label {
+  gap: 0.2rem;
+  font-size: 0.82rem;
+}
+
+.admin-panel .weighing-form input:not([type="checkbox"]):not([type="radio"]),
+.admin-panel .weighing-form select,
+.admin-panel .weighing-form textarea {
+  padding: 0.4rem 0.6rem;
+  font-size: 0.88rem;
+}
+
+.admin-panel .weighing-form button:not(.btn-toggle-password) {
+  padding: 0.45rem 0.75rem;
+  font-size: 0.85rem;
+}
+
+.admin-panel .history-table {
+  font-size: 0.82rem;
+}
+
+.admin-panel .history-table th,
+.admin-panel .history-table td {
+  padding: 0.4rem 0.6rem;
+}
+
+.admin-panel .table-actions {
+  flex-wrap: nowrap;
+  gap: 0.3rem;
+}
+
+.admin-panel .table-actions button {
+  padding: 0.25rem 0.55rem;
+}
+
+/* Tombol Edit/Hapus tetap terlihat saat tabel digeser. */
+.admin-panel .history-table th:last-child,
+.admin-panel .history-table td:last-child {
+  position: sticky;
+  right: 0;
+  background: #ffffff;
+  box-shadow: -6px 0 8px -8px rgba(15, 23, 42, 0.35);
+}
+
+.admin-panel .history-table th:last-child {
+  background: #f8fafc;
+}
+
+@media (max-width: 1100px) {
+  .admin-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* === Pop-up compact === */
+.modal-overlay {
+  padding: 0.75rem;
+}
+
+.modal-overlay .modal-content {
+  max-width: 500px;
+  max-height: calc(100vh - 1.5rem);
+  overflow-y: auto;
+  padding: 0.9rem 1rem;
+  border-radius: 10px;
+}
+
+.modal-overlay .modal-content h3 {
+  font-size: 1.02rem;
+  margin: 0;
+}
+
+.modal-overlay .modal-content p {
+  font-size: 0.82rem;
+  margin: 0.25rem 0 0;
+}
+
+.modal-overlay .modal-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 0.65rem;
+  margin-top: 0.6rem;
+}
+
+.modal-overlay .modal-form > :not(label) {
+  grid-column: 1 / -1;
+}
+
+.modal-overlay .modal-form label {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  margin: 0;
+  gap: 0.2rem;
+  font-size: 0.8rem;
+  min-width: 0;
+}
+
+.modal-overlay .modal-form label > input,
+.modal-overlay .modal-form label > select {
+  width: 100%;
+  height: 2.1rem;
+  min-height: 0;
+  flex: 0 0 auto;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.88rem;
+  border-radius: 6px;
+}
+
+.modal-overlay .modal-actions {
+  margin-top: 0.35rem;
+  gap: 0.5rem;
+}
+
+.modal-overlay .modal-actions button {
+  padding: 0.4rem 0.95rem;
+  font-size: 0.85rem;
+}
+
+@media (max-width: 480px) {
+  .modal-overlay .modal-form {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

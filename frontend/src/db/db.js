@@ -84,7 +84,7 @@ export { db };
  */
 export async function saveTransactionLocally(transaction) {
   const existing = await db.weighing_transactions.where("id").equals(transaction.id).first();
-  const updated = { ...existing, ...transaction, sync_status: "pending" };
+  const updated = { ...existing, ...transaction, sync_status: "pending", sync_error: null };
   if (existing) {
     await db.weighing_transactions.update(existing.localId, updated);
     return { ...updated, localId: existing.localId };
@@ -110,8 +110,24 @@ export function getPendingTransactions() {
   return db.weighing_transactions.where("sync_status").equals("pending").toArray();
 }
 
-export async function markAsSynced(localId) {
-  return db.weighing_transactions.update(localId, { sync_status: "synced" });
+// Hanya ditandai synced kalau datanya tidak berubah sejak dikirim (mis. timbang
+// kedua disimpan saat timbang pertama masih di perjalanan ke server).
+export async function markAsSynced(sent) {
+  const current = await db.weighing_transactions.get(sent.localId);
+  if (!current) return;
+  const changed = ["berat_kg", "berat_tara_kg", "harga_per_kg", "nomor_polisi"].some(
+    (key) => current[key] !== sent[key]
+  );
+  if (changed) return;
+  return db.weighing_transactions.update(sent.localId, { sync_status: "synced", sync_error: null });
+}
+
+export async function setSyncError(localId, message) {
+  return db.weighing_transactions.update(localId, { sync_error: message });
+}
+
+export async function discardLocalTransaction(localId) {
+  return db.weighing_transactions.delete(localId);
 }
 
 export function getTodayHistory() {

@@ -8,5 +8,7 @@ export const API_BASE_URL =
 export const DEVICE_API_TOKEN =
   process.env.NEXT_PUBLIC_DEVICE_API_TOKEN || "";
 
+// Mode demo (berat dari simulator) harus diaktifkan secara eksplisit, supaya
+// env yang lupa diisi tidak pernah menyimpan berat palsu sebagai transaksi.
 export const APP_MODE =
-  process.env.NEXT_PUBLIC_APP_MODE || "demo";
+  process.env.NEXT_PUBLIC_APP_MODE || "production";

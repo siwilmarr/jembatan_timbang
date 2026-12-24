@@ -55,13 +55,59 @@ function formatSerialError(err) {
   if (err?.name === "SecurityError") {
     return "Browser meminta klik ulang untuk membuka dialog port. Silakan klik tombol '🔍 Pilih Port Baru'.";
   }
-  if (err?.name === "InvalidStateError") {
-    return "Port masih terbuka atau belum ditutup bersih. Klik 'Putuskan Koneksi' atau refresh halaman, lalu coba lagi.";
-  }
-  if (err?.name === "NetworkError" || msg.includes("Failed to open serial port")) {
-    return "Gagal membuka port serial: pastikan tidak ada aplikasi timbangan atau tab lain yang sedang memakai port ini, driver USB-Serial terpasang, dan port yang dipilih bukan Bluetooth. Coba klik '🔍 Pilih Port Baru'.";
+  if (isPortBusyError(err)) {
+    return "Port timbangan sedang dipakai program lain atau belum siap. Aplikasi mencoba lagi otomatis.";
   }
   return msg || "Gagal menghubungkan ke port timbangan.";
+}
+
+// Diingat supaya aplikasi menyambung sendiri setelah dibuka ulang / kabel dicabut.
+const AUTO_CONNECT_KEY = "jembatan_timbang_auto_connect";
+const CHANNEL_NAME = "jembatan-timbang-serial";
+const RETRY_INTERVAL_MS = 5000;
+// Windows butuh waktu melepas port setelah program lain ditutup.
+const OPEN_ATTEMPT_DELAYS_MS = [0, 700, 1500];
+
+// Penutupan port yang sedang berjalan, dibagi antar mount (pindah menu).
+let pendingClose = Promise.resolve();
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function setAutoConnect(enabled) {
+  try {
+    localStorage.setItem(AUTO_CONNECT_KEY, enabled ? "1" : "0");
+  } catch {
+    // localStorage tidak tersedia
+  }
+}
+
+export function shouldAutoConnect() {
+  return typeof window !== "undefined" && localStorage.getItem(AUTO_CONNECT_KEY) === "1";
+}
+
+function isPortBusyError(err) {
+  return (
+    err?.name === "NetworkError" ||
+    err?.name === "InvalidStateError" ||
+    (err?.message || "").includes("Failed to open serial port")
+  );
+}
+
+async function openWithRetry(port, options, delays) {
+  let lastError;
+  for (const delay of delays) {
+    if (delay) await sleep(delay);
+    try {
+      await port.open(options);
+      return;
+    } catch (err) {
+      lastError = err;
+      if (!isPortBusyError(err)) break;
+      // Bersihkan sisa koneksi halaman ini sebelum mencoba lagi.
+      await port.close().catch(() => {});
+    }
+  }
+  throw lastError;
 }
 
 function notifySerialConnectionState(connected) {
@@ -82,6 +128,7 @@ export function useSerial() {
   const [weight, setWeight] = useState(0);
   const [isStable, setIsStable] = useState(false);
   const [error, setError] = useState(null);
+  const [portBusy, setPortBusy] = useState(false);
 
   const [debugLog, setDebugLog] = useState([]);
 
@@ -104,6 +151,41 @@ export function useSerial() {
   const simulateTimerRef = useRef(null);
   const indicatorTypeRef = useRef("CAS"); // default CAS
   const isConnectingRef = useRef(false);
+  const readDoneRef = useRef(Promise.resolve());
+  const retryTimerRef = useRef(null);
+  const channelRef = useRef(null);
+  const optionsRef = useRef(null);
+  const connectRef = useRef(null);
+  const wantConnectedRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  // Tutup port dengan urutan yang benar: hentikan pembacaan, tunggu lock
+  // dilepas, baru close(). Kalau tidak, port tertinggal terbuka.
+  const releasePort = useCallback(() => {
+    clearTimeout(retryTimerRef.current);
+    clearTimeout(stableTimerRef.current);
+    const port = portRef.current;
+    const reader = readerRef.current;
+    portRef.current = null;
+    readerRef.current = null;
+    bufferRef.current = "";
+    if (!port) return pendingClose;
+    pendingClose = (async () => {
+      await reader?.cancel().catch(() => {});
+      await readDoneRef.current.catch(() => {});
+      await port.close().catch(() => {});
+      notifySerialConnectionState(false);
+    })();
+    return pendingClose;
+  }, []);
+
+  const scheduleRetry = useCallback(() => {
+    clearTimeout(retryTimerRef.current);
+    if (!wantConnectedRef.current || !mountedRef.current) return;
+    retryTimerRef.current = setTimeout(() => {
+      connectRef.current?.(optionsRef.current, false, { auto: true });
+    }, RETRY_INTERVAL_MS);
+  }, []);
 
   // FORMAT 1 -- "detail" sesuai dokumentasi CAS/GSC tertulis:
   //   ST,GS,+001234kg   atau   ST,NT,+025430kg\r\n
@@ -145,9 +227,12 @@ export function useSerial() {
     simulatorRef.current.start(scenarioName);
   }, [pushDebugLog]);
 
-  const connect = useCallback(async (options = {}, forceChoose = false) => {
-    const { baudRate = 9600, dataBits = 8, stopBits = 1, parity = "none", indicator_type = "CAS" } = options;
+  // auto = dipanggil aplikasi sendiri (bukan klik): tidak boleh membuka dialog
+  // pilih port dan tidak merebut port dari tab lain.
+  const connect = useCallback(async (options = {}, forceChoose = false, { auto = false } = {}) => {
+    const { baudRate = 9600, dataBits = 8, stopBits = 1, parity = "none", indicator_type = "CAS" } = options || {};
     indicatorTypeRef.current = indicator_type;
+    optionsRef.current = options;
 
     if (APP_MODE === "demo") {
       connectSimulated();
@@ -157,83 +242,40 @@ export function useSerial() {
       setError("Browser tidak mendukung Web Serial API. Gunakan Chrome/Edge.");
       return;
     }
-
-    if (isConnectingRef.current) {
-      return;
+    if (isConnectingRef.current) return;
+    if (!auto) {
+      wantConnectedRef.current = true;
+      setAutoConnect(true);
+    } else {
+      wantConnectedRef.current = true;
     }
+    if (portRef.current && !forceChoose) return;
 
-    if (portRef.current) {
-      const alreadyOpen = !!portRef.current.readable || !!portRef.current.writable;
-      if (alreadyOpen) {
-        setIsConnected(true);
-        setError(null);
-        notifySerialConnectionState(true);
-        return;
-      }
-
-      setError("Sudah terhubung ke timbangan. Putuskan koneksi terlebih dahulu.");
-      return;
-    }
-
+    clearTimeout(retryTimerRef.current);
     isConnectingRef.current = true;
 
-    const parityChar = (parity?.[0] || "n").toUpperCase();
-
     try {
-      let port = null;
-      let usedCachedPort = false;
-
-      if (!forceChoose) {
-        const approvedPorts = await navigator.serial.getPorts();
-        port = pickPreferredPort(approvedPorts);
-        if (port) {
-          usedCachedPort = true;
-          const alreadyOpen = !!port.readable || !!port.writable;
-
-          if (alreadyOpen) {
-            portRef.current = port;
-            setIsConnected(true);
-            setError(null);
-            notifySerialConnectionState(true);
-            pushDebugLog("info", "Port serial sudah aktif. Menggunakan koneksi yang ada.");
-            readLoop(port);
-            return;
-          }
-
-          pushDebugLog("info", "Menemukan port serial yang sudah pernah diotorisasi. Menghubungkan secara otomatis...");
-        }
-      }
-
+      // requestPort() harus dipanggil selagi klik user masih berlaku.
+      let port = forceChoose ? await navigator.serial.requestPort() : null;
+      await releasePort();
+      if (!port) port = pickPreferredPort(await navigator.serial.getPorts());
       if (!port) {
-        pushDebugLog(
-          "info",
-          `Membuka dialog pilih port... (target setting: ${baudRate} baud, ${dataBits}${parityChar}${stopBits}, parity=${parity})`
-        );
+        if (auto) return;
         port = await navigator.serial.requestPort();
       }
 
-      const openTargetPort = async (targetPort) => {
-        const info = targetPort.getInfo?.() || {};
-        pushDebugLog(
-          "info",
-          `Port dipilih (usbVendorId=${info.usbVendorId ?? "?"}, usbProductId=${info.usbProductId ?? "?"}). Membuka koneksi...`
-        );
-        await targetPort.open({ baudRate, dataBits, stopBits, parity });
-      };
+      if (!auto) {
+        // Minta tab lain aplikasi ini melepas port.
+        channelRef.current?.postMessage("release");
+        await sleep(300);
+      }
 
-      try {
-        await openTargetPort(port);
-      } catch (openErr) {
-        // Jika port tersimpan sebelumnya gagal dibuka (mis. pindah lubang USB / salah pilih port),
-        // otomatis minta user memilih ulang port yang benar.
-        if (!usedCachedPort) throw openErr;
+      pushDebugLog("info", `Membuka port (${baudRate} baud, ${dataBits}${parity[0].toUpperCase()}${stopBits})...`);
+      await openWithRetry(port, { baudRate, dataBits, stopBits, parity }, auto ? [0] : OPEN_ATTEMPT_DELAYS_MS);
 
-        pushDebugLog(
-          "warn",
-          `Port tersimpan gagal dibuka (${openErr.message}). Membuka dialog pilih port baru...`
-        );
-        port = await navigator.serial.requestPort();
-        await openTargetPort(port);
+      if (!mountedRef.current) {
+        await port.close().catch(() => {});
+        return;
       }
 
       saveLastPortInfo(port);
@@ -241,22 +283,25 @@ export function useSerial() {
       portRef.current = port;
       setIsConnected(true);
       setError(null);
+      setPortBusy(false);
       notifySerialConnectionState(true);
       zeroOffsetRef.current = 0;
       setTareWeight(0);
       pushDebugLog("info", "Port terbuka. Menunggu data masuk dari alat...");
-      readLoop(port);
+      readDoneRef.current = readLoop(port);
     } catch (err) {
       const friendlyMessage = formatSerialError(err);
       pushDebugLog("error", `Gagal membuka port: ${err?.message || friendlyMessage}`);
+      setIsConnected(false);
       setError(friendlyMessage);
-      if (portRef.current) {
-        portRef.current = null;
-      }
+      const busy = isPortBusyError(err);
+      setPortBusy(busy);
+      if (busy) scheduleRetry();
     } finally {
       isConnectingRef.current = false;
     }
-  }, [connectSimulated, pushDebugLog]);
+  }, [connectSimulated, pushDebugLog, releasePort, scheduleRetry]);
+  connectRef.current = connect;
 
   const testConnection = useCallback(async (options = {}) => {
     const { baudRate = 9600, dataBits = 8, stopBits = 1, parity = "none" } = options;
@@ -337,7 +382,7 @@ export function useSerial() {
       pushDebugLog("error", msg);
       return { ok: false, reason: msg, data: received };
     } catch (err) {
-      const msg = err?.message || "Gagal menguji koneksi serial.";
+      const msg = formatSerialError(err);
       setError(msg);
       pushDebugLog("error", `Tes koneksi gagal: ${msg}`);
       if (testPort?.readable || testPort?.writable) {
@@ -361,10 +406,9 @@ export function useSerial() {
     pushDebugLog("error", "Perangkat fisik terputus (kabel/USB tercabut).");
     notifySerialConnectionState(false);
 
-    readerRef.current = null;
-    portRef.current = null;
+    releasePort();
     isConnectingRef.current = false;
-  }, [pushDebugLog]);
+  }, [pushDebugLog, releasePort]);
 
   useEffect(() => {
     if (!("serial" in navigator)) return;
@@ -384,16 +428,48 @@ export function useSerial() {
       isConnectingRef.current = false;
     };
 
+    const handlePlugIn = () => {
+      if (wantConnectedRef.current && !portRef.current) {
+        connectRef.current?.(optionsRef.current, false, { auto: true });
+      }
+    };
+
+    navigator.serial.addEventListener("connect", handlePlugIn);
     navigator.serial.addEventListener("disconnect", handlePhysicalDisconnect);
     window.addEventListener("pagehide", handlePageHide);
     window.addEventListener("beforeunload", handlePageHide);
 
     return () => {
+      navigator.serial.removeEventListener("connect", handlePlugIn);
       navigator.serial.removeEventListener("disconnect", handlePhysicalDisconnect);
       window.removeEventListener("pagehide", handlePageHide);
       window.removeEventListener("beforeunload", handlePageHide);
     };
   }, [handlePhysicalDisconnect]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    if (typeof BroadcastChannel !== "undefined") {
+      const channel = new BroadcastChannel(CHANNEL_NAME);
+      channel.onmessage = async () => {
+        clearTimeout(retryTimerRef.current);
+        wantConnectedRef.current = false;
+        if (!portRef.current) return;
+        await releasePort();
+        setIsConnected(false);
+        setIsStable(false);
+        setError("Timbangan dipakai di tab lain aplikasi ini. Klik 'Hubungkan Timbangan' untuk mengambil alih.");
+      };
+      channelRef.current = channel;
+    }
+    return () => {
+      mountedRef.current = false;
+      channelRef.current?.close();
+      channelRef.current = null;
+      simulatorRef.current?.stop();
+      releasePort();
+    };
+  }, [releasePort]);
 
   const readLoop = async (port) => {
     const decoder = new TextDecoder();
@@ -435,6 +511,7 @@ export function useSerial() {
           setIsConnected(false);
           setIsStable(false);
           notifySerialConnectionState(false);
+          scheduleRetry();
         }
       }
     }
@@ -572,29 +649,17 @@ export function useSerial() {
     simulatorRef.current = null;
 
     clearInterval(simulateTimerRef.current);
+    wantConnectedRef.current = false;
+    setAutoConnect(false);
+    await releasePort();
     isConnectingRef.current = false;
 
-    try {
-      if (readerRef.current) {
-        await readerRef.current.cancel();
-      }
-      if (portRef.current && portRef.current.readable) {
-        await portRef.current.close();
-      }
-    } catch (err) {
-      // abaikan error saat menutup
-    } finally {
-      readerRef.current = null;
-      portRef.current = null;
-      bufferRef.current = "";
-
-      setIsConnected(false);
-      setIsStable(false);
-      setError(null);
-      notifySerialConnectionState(false);
-      pushDebugLog("info", "Koneksi diputuskan.");
-    }
-  }, [pushDebugLog]);
+    setIsConnected(false);
+    setIsStable(false);
+    setError(null);
+    setPortBusy(false);
+    pushDebugLog("info", "Koneksi diputuskan.");
+  }, [pushDebugLog, releasePort]);
 
   return {
     connect,
@@ -605,6 +670,7 @@ export function useSerial() {
     weight,
     isStable,
     error,
+    portBusy,
     zero,
     tare,
     clearTare,

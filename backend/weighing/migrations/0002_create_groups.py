@@ -1,8 +1,16 @@
+from django.contrib.auth.management import create_permissions
 from django.db import migrations
 
 def create_groups_and_permissions(apps, schema_editor):
     Group = apps.get_model('auth', 'Group')
     Permission = apps.get_model('auth', 'Permission')
+    # Di database baru, permission belum ada saat migrasi ini jalan (Django
+    # baru membuatnya di post_migrate), jadi buat dulu di sini.
+    app_config = apps.get_app_config('weighing')
+    app_config.models_module = True
+    create_permissions(app_config, apps=apps, verbosity=0)
+    app_config.models_module = None
+
     ContentType = apps.get_model('contenttypes', 'ContentType')
     WeighingTransaction = apps.get_model('weighing', 'WeighingTransaction')
 

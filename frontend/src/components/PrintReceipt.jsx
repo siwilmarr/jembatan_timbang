@@ -1,4 +1,6 @@
 "use client";
+import { formatKg } from "../utils/format";
+import { weighLabels } from "../utils/stock";
 
 // frontend/src/components/PrintReceipt.jsx
 // Cetak Tiket Timbang (Format Setengah Kertas A4 / A5 Landscape 210mm x 148mm)
@@ -75,6 +77,10 @@ export default function PrintReceipt({ transaction, siteProfile }) {
       numGross = numTare;
     }
   }
+  // Baris tiket mengikuti urutan timbang; namanya (isi/kosong) mengikuti beratnya.
+  const firstKg = jenis_timbang === "gross" ? numGross : numTare;
+  const secondKg = jenis_timbang === "gross" ? numTare : numGross;
+  const [firstLabel, secondLabel] = secondKg == null ? ["BERAT", "BERAT"] : weighLabels(firstKg, secondKg).map((l) => l.toUpperCase());
   const numNetto = berat_bersih_kg != null ? Number(berat_bersih_kg) : (jenis_timbang === "gross" ? 0 : Number(berat_kg || 0));
   const numPotongan = Number(deduction_percent) || 0;
   const numHarga = Number(harga_per_kg) || 0;
@@ -126,21 +132,21 @@ export default function PrintReceipt({ transaction, siteProfile }) {
 
           <div className="ticket-formal-weight-table">
             <div className="ticket-formal-weight-row">
-              <span className="ticket-formal-label">Masuk</span>
+              <span className="ticket-formal-label">Timbang 1</span>
               <span className="ticket-formal-colon">:</span>
               <span className="ticket-formal-time">{formatJam(masukAt)}</span>
               <span className="ticket-formal-date">{formatTanggalCetak(masukAt)}</span>
-              <span className="ticket-formal-amount-label">BRUTO</span>
-              <span className="ticket-formal-amount-value">{numGross.toFixed(2)} kg</span>
+              <span className="ticket-formal-amount-label">{firstLabel}</span>
+              <span className="ticket-formal-amount-value">{formatKg(firstKg)}</span>
             </div>
 
             <div className="ticket-formal-weight-row">
-              <span className="ticket-formal-label">Keluar</span>
+              <span className="ticket-formal-label">Timbang 2</span>
               <span className="ticket-formal-colon">:</span>
               <span className="ticket-formal-time">{keluarAt ? formatJam(keluarAt) : "--:--:--"}</span>
               <span className="ticket-formal-date">{keluarAt ? formatTanggalCetak(keluarAt) : "-"}</span>
-              <span className="ticket-formal-amount-label">TARA</span>
-              <span className="ticket-formal-amount-value">{keluarAt && numTare != null ? `${numTare.toFixed(2)} kg` : "-"}</span>
+              <span className="ticket-formal-amount-label">{secondLabel}</span>
+              <span className="ticket-formal-amount-value">{keluarAt && secondKg != null ? formatKg(secondKg) : "-"}</span>
             </div>
 
             <div className="ticket-formal-weight-row ticket-formal-weight-row--netto">
@@ -148,8 +154,8 @@ export default function PrintReceipt({ transaction, siteProfile }) {
               <span className="ticket-formal-colon" />
               <span className="ticket-formal-time" />
               <span className="ticket-formal-date" />
-              <span className="ticket-formal-amount-label">NETTO</span>
-              <span className="ticket-formal-amount-value">{numNetto.toFixed(2)} kg</span>
+              <span className="ticket-formal-amount-label">BERSIH</span>
+              <span className="ticket-formal-amount-value">{formatKg(numNetto)}</span>
             </div>
           </div>
 

@@ -1,4 +1,4 @@
-import { getPendingTransactions, markAsSynced } from "../db/db";
+import { getPendingTransactions, markAsSynced, setSyncError } from "../db/db";
 
 import { API_BASE_URL, DEVICE_API_TOKEN } from "../config/env";
 
@@ -26,6 +26,16 @@ export async function syncPendingTransactions() {
   }
 }
 
+// Ubah error DRF ({field: [pesan]}) jadi satu kalimat untuk operator.
+function readableError(errors) {
+  return Object.entries(errors || {})
+    .map(([field, messages]) => {
+      const text = [].concat(messages).join(" ");
+      return field === "non_field_errors" || field === "server" ? text : `${field}: ${text}`;
+    })
+    .join(" ") || "Ditolak server.";
+}
+
 async function runSync() {
   if (!navigator.onLine) return { synced: 0, skipped: true };
 
@@ -37,7 +47,7 @@ async function runSync() {
   const pending = await getPendingTransactions();
   if (pending.length === 0) return { synced: 0, skipped: false };
 
-  const payload = pending.map(({ localId, ...rest }) => rest);
+  const payload = pending.map(({ localId, sync_error, ...rest }) => rest);
 
   const res = await fetch(`${API_BASE}/weighing/sync/`, {
     method: "POST",
@@ -46,6 +56,9 @@ async function runSync() {
       Authorization: `Token ${userToken}`,
     },
     body: JSON.stringify(payload),
+    // Sinyal lapangan bisa menggantung tanpa error; tanpa batas waktu,
+    // kunci isSyncing tidak pernah lepas dan sinkron berhenti.
+    signal: AbortSignal.timeout(60000),
   });
 
   if (!res.ok) throw new Error(`Sync gagal: ${res.status}`);
@@ -61,7 +74,15 @@ async function runSync() {
   const syncedIds = new Set((result.synced || []).map((tx) => tx.id));
   const localsToMark = pending.filter((tx) => syncedIds.has(tx.id));
 
-  await Promise.all(localsToMark.map((tx) => markAsSynced(tx.localId)));
+  await Promise.all(localsToMark.map((tx) => markAsSynced(tx)));
+
+  // Simpan alasan penolakan supaya bisa ditampilkan di layar timbang.
+  const errorsById = new Map((result.failed || []).map((item) => [item.id, item.errors]));
+  await Promise.all(
+    pending
+      .filter((tx) => errorsById.has(tx.id))
+      .map((tx) => setSyncError(tx.localId, readableError(errorsById.get(tx.id))))
+  );
 
   if (result.failed && result.failed.length > 0) {
     // Data ini akan TERUS gagal setiap 15 detik sampai diperbaiki manual
@@ -89,6 +110,7 @@ export function startAutoSync(intervalMs = 15000) {
     syncPendingTransactions().catch(console.error);
   };
   window.addEventListener("online", handleOnline);
+  handleOnline(); // kirim sisa data begitu aplikasi dibuka
 
   return () => {
     clearInterval(timer);

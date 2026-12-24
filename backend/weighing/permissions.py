@@ -62,6 +62,13 @@ class IsAdminOrOperatorMaster(permissions.BasePermission):
         return request.user.groups.filter(name="Operator").exists()
 
 
+class IsSuperUserOnly(permissions.BasePermission):
+    """Untuk konfigurasi server (mis. database): hanya superuser Django."""
+
+    def has_permission(self, request, view):
+        return bool(request.user and request.user.is_superuser)
+
+
 class IsAdminUserOnly(permissions.BasePermission):
     """
     Custom permission to only allow Admins/Superusers access to user management APIs.

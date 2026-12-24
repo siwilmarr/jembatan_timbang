@@ -4,6 +4,8 @@ import { useRef, useState, useEffect } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { saveTransactionLocally, db } from "../db/db";
 import { API_BASE_URL } from "../config/env";
+import { formatKg, formatRupiah } from "../utils/format";
+import { STOCK_LABELS, stockDirection } from "../utils/stock";
 
 function getLocalISOString() {
   const date = new Date();
@@ -60,7 +62,9 @@ function parseNumberFromDots(val) {
   return isNaN(num) ? 0 : num;
 }
 
-export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, userWarehouse, selectedPendingTransaction }) {
+export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, userWarehouse, selectedPendingTransaction, scalePanel }) {
+  // Gudang tujuan awal = gudang milik pengguna (tetap bisa diganti).
+  const defaultTujuan = userWarehouse?.name || "";
   const [form, setForm] = useState({
     nomor_polisi: "",
     nama_driver: "",
@@ -79,6 +83,10 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
     site_profile_phone: "",
     site_profile_npwp: "",
   });
+
+  useEffect(() => {
+    if (defaultTujuan) setForm((prev) => (prev.tujuan ? prev : { ...prev, tujuan: defaultTujuan }));
+  }, [defaultTujuan]);
 
   const [destinations, setDestinations] = useState([]);
   const [cargos, setCargos] = useState([]);
@@ -206,6 +214,9 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
       }
     };
     fetchMasterData();
+    // Perbarui data master begitu koneksi kembali.
+    window.addEventListener("online", fetchMasterData);
+    return () => window.removeEventListener("online", fetchMasterData);
   }, []);
 
   // Periksa secara aktif jika kendaraan memiliki transaksi menggantung (belum in/out)
@@ -237,12 +248,12 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
               ...prev,
               nama_driver: prev.nama_driver || tx.nama_driver || "",
               jenis_muatan: prev.jenis_muatan || tx.jenis_muatan || "",
-              tujuan: prev.tujuan || tx.tujuan || "",
+              tujuan: (prev.tujuan !== defaultTujuan && prev.tujuan) || tx.tujuan || defaultTujuan,
               jenis_timbang: tx.jenis_timbang === "gross" ? "tare" : "gross",
               unit: prev.unit || tx.unit || "",
               customer_supplier: prev.customer_supplier || tx.customer_supplier || "",
               customer_address: prev.customer_address || tx.customer_address || "",
-              harga_per_kg: formatNumberWithDots(prev.harga_per_kg || tx.harga_per_kg || ""),
+              harga_per_kg: prev.harga_per_kg || formatNumberWithDots(Number(tx.harga_per_kg) || ""),
               weighing_type: prev.weighing_type || tx.weighing_type || "",
               deduction_percent: tx.deduction_percent || 0,
               site_profile_id: prev.site_profile_id || tx.site_profile_id || null,
@@ -278,12 +289,12 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
       nomor_polisi: tx.nomor_polisi || "",
       nama_driver: tx.nama_driver || "",
       jenis_muatan: tx.jenis_muatan || "",
-      tujuan: tx.tujuan || "",
+      tujuan: tx.tujuan || defaultTujuan,
       jenis_timbang: "tare",
       unit: tx.unit || "",
       customer_supplier: tx.customer_supplier || "",
       customer_address: tx.customer_address || "",
-      harga_per_kg: formatNumberWithDots(tx.harga_per_kg || ""),
+      harga_per_kg: formatNumberWithDots(Number(tx.harga_per_kg) || ""),
       weighing_type: tx.weighing_type || "",
       deduction_percent: Number(tx.deduction_percent) || 0,
       site_profile_id: tx.site_profile_id || null,
@@ -302,6 +313,11 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
     setToast({ message, type });
     setTimeout(() => setToast(null), 5000);
   };
+
+  const estimatedNetto =
+    activeCycle && lockedWeight
+      ? Math.abs(lockedWeight - Number(activeCycle.berat_kg)) * (1 - Math.max(Number(form.deduction_percent) || 0, Number(activeCycle.deduction_percent) || 0) / 100)
+      : 0;
 
   const canSave = lockedWeight !== null && form.nomor_polisi.trim() !== "" && !isSubmitting;
 
@@ -335,7 +351,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
       ...prev,
       jenis_muatan: selectedCargo,
       // Auto-fill harga_per_kg jika ada di master harga, format bertitik ribuan
-      harga_per_kg: activePrice ? formatNumberWithDots(activePrice.price_per_kg) : prev.harga_per_kg,
+      harga_per_kg: activePrice ? formatNumberWithDots(Number(activePrice.price_per_kg)) : prev.harga_per_kg,
     }));
   };
 
@@ -402,7 +418,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
         return;
       }
       if (require_destination && !form.tujuan.trim()) {
-        showToast("Tujuan wajib diisi untuk jenis timbangan ini.", "warning");
+        showToast("Gudang Tujuan wajib diisi untuk jenis timbangan ini.", "warning");
         return;
       }
       if (require_cargo && !form.jenis_muatan.trim()) {
@@ -420,7 +436,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
         return;
       }
       if (Number(max_weight_kg) > 0 && lockedWeight > Number(max_weight_kg)) {
-        showToast(`Berat kendaraan (${lockedWeight} kg) melebihi batas maksimal kapasitas jenis timbangan ini (${max_weight_kg} kg).`, "error");
+        showToast(`Berat kendaraan (${formatKg(lockedWeight)}) melebihi batas maksimal kapasitas jenis timbangan ini (${formatKg(max_weight_kg)}).`, "error");
         return;
       }
     }
@@ -470,7 +486,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
       await saveTransactionLocally(newTx);
 
       setForm({
-        nomor_polisi: "", nama_driver: "", jenis_muatan: "", tujuan: "", jenis_timbang: "gross",
+        nomor_polisi: "", nama_driver: "", jenis_muatan: "", tujuan: defaultTujuan, jenis_timbang: "gross",
         unit: "", customer_supplier: "", customer_address: "", harga_per_kg: "",
         weighing_type: "", deduction_percent: 0,
         site_profile_id: null, site_profile_name: "", site_profile_address: "",
@@ -564,20 +580,13 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
               </select>
             </div>
 
-            {/* 2. Jenis Timbang (Masuk / Keluar) */}
+            {/* 2. Tahap timbang: ditentukan otomatis dari nomor polisi */}
             <div className="weighing-form__field">
               <div className="weighing-form__label-row">
-                <span>Jenis Timbang</span>
-                {activeCycle && (
-                  <span className="weighing-form__badge weighing-form__badge--warning">
-                    Keluar (Otomatis)
-                  </span>
-                )}
+                <span>Tahap Timbang</span>
+                <span className="weighing-form__badge weighing-form__badge--warning">Otomatis</span>
               </div>
-              <select name="jenis_timbang" value={form.jenis_timbang} onChange={handleChange} disabled={activeCycle !== null}>
-                <option value="gross">Masuk (Gross)</option>
-                <option value="tare">Keluar (Tare)</option>
-              </select>
+              <input type="text" value={activeCycle ? "Timbang 2" : "Timbang 1"} readOnly />
             </div>
 
             {/* 3. Jenis Muatan */}
@@ -607,7 +616,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
                     const isCustom = form.harga_per_kg && parseNumberFromDots(form.harga_per_kg) !== Number(activeMasterPrice.price_per_kg);
                     return (
                       <span className={`weighing-form__badge ${isCustom ? "weighing-form__badge--custom" : "weighing-form__badge--success"}`}>
-                        {isCustom ? "✏️ Manual" : `✓ Master: Rp ${Number(activeMasterPrice.price_per_kg).toLocaleString("id-ID")}`}
+                        {isCustom ? "✏️ Manual" : `✓ Master: ${formatRupiah(activeMasterPrice.price_per_kg)}`}
                       </span>
                     );
                   } else if (form.jenis_muatan) {
@@ -633,17 +642,21 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
             {/* 5. Tujuan */}
             <div className="weighing-form__field">
               <div className="weighing-form__label-row">
-                <span>Tujuan {wtConfig?.require_destination && <span style={{ color: "#dc2626" }}>*</span>}</span>
+                <span>Gudang Tujuan {wtConfig?.require_destination && <span style={{ color: "#dc2626" }}>*</span>}</span>
               </div>
               {destinations.length > 0 ? (
                 <select name="tujuan" value={form.tujuan} onChange={handleChange} required={wtConfig?.require_destination}>
-                  <option value="">-- Pilih Tujuan --</option>
+                  <option value="">-- Pilih Gudang Tujuan --</option>
+                  {/* Gudang pengguna / tujuan tersimpan yang tidak ada di daftar master */}
+                  {[...new Set([defaultTujuan, form.tujuan])]
+                    .filter((name) => name && !destinations.some((d) => d.name === name))
+                    .map((name) => <option key={name} value={name}>{name}</option>)}
                   {destinations.map((d) => (
                     <option key={d.id} value={d.name}>{d.name}</option>
                   ))}
                 </select>
               ) : (
-                <input name="tujuan" value={form.tujuan} onChange={handleChange} required={wtConfig?.require_destination} placeholder="Ketik tujuan" />
+                <input name="tujuan" value={form.tujuan} onChange={handleChange} required={wtConfig?.require_destination} placeholder="Ketik gudang tujuan" />
               )}
             </div>
           </div>
@@ -667,7 +680,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
                   lineHeight: 1.5,
                   display: "block",
                 }}>
-                  Untuk timbang <strong>Keluar (Tare)</strong>, masukkan nomor polisi yang <strong>sama</strong> seperti saat timbang <strong>Masuk (Gross)</strong>.
+                  <strong>Timbang 2</strong>: isi nomor polisi yang <strong>sama</strong> dengan saat Timbang 1.
                 </span>
               ) : (
                 <span style={{
@@ -679,7 +692,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
                   borderRadius: "6px",
                   padding: "0.25rem 0.5rem",
                 }}>
-                  ✅ Siklus Gross terdeteksi! Simpan untuk menyelesaikan timbang Keluar (Tare).
+                  ✅ Timbang 1 ditemukan. Simpan untuk menyelesaikan Timbang 2.
                 </span>
               )}
             </div>
@@ -751,15 +764,17 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
           </div>
         </div>
 
+        {scalePanel}
+
         {/* Info Siklus Aktif */}
         {activeCycle && (
           <span className="weighing-form__info-msg" style={{ display: "block", fontSize: "0.82rem", padding: "0.45rem 0.8rem", borderRadius: "8px", margin: 0 }}>
-            ℹ️ Kendaraan terdeteksi sedang menimbang keluar (menyelesaikan siklus timbangan masuk <strong>{activeCycle.jenis_timbang === "gross" ? "Gross" : "Tare"}</strong> pada {new Date(activeCycle.created_at_local).toLocaleString("id-ID")}).
+            ℹ️ Timbang 2 untuk kendaraan ini. Timbang 1: <strong>{formatKg(activeCycle.berat_kg)}</strong> pada {new Date(activeCycle.created_at_local).toLocaleString("id-ID")}.
           </span>
         )}
 
-        {/* Estimasi Netto & Total */}
-        {activeCycle && lockedWeight && parseNumberFromDots(form.harga_per_kg) > 0 && (
+        {/* Estimasi berat bersih & total */}
+        {activeCycle && lockedWeight && (
           <div style={{
             background: "#ecfdf5",
             border: "1px solid #6ee7b7",
@@ -773,27 +788,21 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
             flexWrap: "wrap",
             gap: "0.5rem",
           }}>
-            <div><strong>💰 Estimasi Netto:</strong> {(Math.abs(lockedWeight - Number(activeCycle.berat_kg)) * (1 - (Math.max(Number(form.deduction_percent) || 0, Number(activeCycle.deduction_percent) || 0) / 100))).toFixed(2)} kg</div>
-            <div><strong>💵 Estimasi Total:</strong> Rp {Math.round(Math.abs(lockedWeight - Number(activeCycle.berat_kg)) * (1 - (Math.max(Number(form.deduction_percent) || 0, Number(activeCycle.deduction_percent) || 0) / 100)) * parseNumberFromDots(form.harga_per_kg)).toLocaleString("id-ID")}</div>
+            <div>
+              <strong>{STOCK_LABELS[stockDirection({ berat_kg: activeCycle.berat_kg, berat_tara_kg: lockedWeight })] || "Berat Bersih"}:</strong>{" "}
+              {formatKg(estimatedNetto)}
+            </div>
+            {parseNumberFromDots(form.harga_per_kg) > 0 && (
+              <div><strong>💵 Estimasi Total:</strong> {formatRupiah(Math.round(estimatedNetto * parseNumberFromDots(form.harga_per_kg)))}</div>
+            )}
           </div>
         )}
 
         {/* Footer Kompak */}
         <div className="weighing-form__footer">
-          <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
-            <span style={{ fontSize: "0.86rem", color: "#64748b", fontWeight: 600 }}>Berat Terkunci:</span>
-            <span style={{
-              fontSize: "1.15rem",
-              fontWeight: 800,
-              color: lockedWeight !== null ? "#0f172a" : "#94a3b8",
-              background: lockedWeight !== null ? "#e2e8f0" : "#f1f5f9",
-              padding: "0.25rem 0.75rem",
-              borderRadius: "8px",
-              letterSpacing: "0.02em",
-            }}>
-              {lockedWeight !== null ? `${lockedWeight.toFixed(2)} kg` : "Belum di-lock"}
-            </span>
-          </div>
+          <span style={{ fontSize: "0.82rem", color: "#64748b" }}>
+            {lockedWeight === null ? "Kunci berat dulu untuk menyimpan." : ""}
+          </span>
 
           <button type="submit" disabled={!canSave} style={{ fontWeight: 700 }}>
             {isSubmitting ? "Menyimpan..." : "💾 Simpan Transaksi"}

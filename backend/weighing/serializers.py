@@ -12,9 +12,11 @@ from .models import (
     WeighingScale,
     SiteProfile,
     PriceList,
+    CashEntry,
 )
 
 
+from django.db import transaction
 from django.utils.html import strip_tags
 
 
@@ -209,6 +211,13 @@ class WeighingTransactionSerializer(serializers.ModelSerializer):
                     )
                 attrs["warehouse"] = profile.warehouse
 
+                existing = WeighingTransaction.objects.filter(pk=transaction_id).first()
+                if existing and not self._operator_may_apply(existing, attrs):
+                    raise serializers.ValidationError(
+                        "Transaksi ini sudah tersimpan dan tidak dapat diubah oleh operator. "
+                        "Hubungi Admin."
+                    )
+
         # Validation for IN/OUT cycle
         nomor_polisi = attrs.get("nomor_polisi")
         jenis_timbang = attrs.get("jenis_timbang")
@@ -232,13 +241,62 @@ class WeighingTransactionSerializer(serializers.ModelSerializer):
                 if active_tx.jenis_timbang == jenis_timbang:
                     raise serializers.ValidationError(
                         f"Kendaraan {nomor_polisi} sudah memiliki transaksi timbangan "
-                        f"{'Masuk (Gross)' if jenis_timbang == 'gross' else 'Keluar (Tare)'} "
+                        f"{'Timbang 1' if jenis_timbang == 'gross' else 'Timbang 2'} "
                         "aktif yang belum diselesaikan (belum in/out)."
                     )
 
         return attrs
 
+    @staticmethod
+    def _is_open(tx):
+        """Masih menunggu timbang kedua."""
+        return (
+            tx.berat_tara_kg is None
+            and tx.berat_bersih_kg is None
+            and tx.pasangan_id is None
+        )
+
+    @classmethod
+    def _operator_may_apply(cls, existing, attrs):
+        """
+        Operator hanya boleh (a) menyelesaikan timbang kedua tanpa mengubah
+        nopol/berat pertama, atau (b) mengirim ulang data yang sama (retry sync).
+        """
+        if (
+            attrs.get("nomor_polisi") != existing.nomor_polisi
+            or attrs.get("berat_kg") != existing.berat_kg
+        ):
+            return False
+        if cls._is_open(existing):
+            return True
+        if attrs.get("berat_tara_kg") != existing.berat_tara_kg:
+            return False
+        # Harga hasil pemasangan otomatis diisi server, jadi hanya dibandingkan
+        # untuk transaksi dua kali timbang yang harganya dikirim oleh client.
+        return existing.berat_tara_kg is None or (
+            (attrs.get("harga_per_kg") or 0) == (existing.harga_per_kg or 0)
+        )
+
+    @transaction.atomic
     def create(self, validated_data):
+        request = self.context.get("request")
+        if request and not (
+            request.user.is_superuser
+            or request.user.groups.filter(name="Admin").exists()
+        ):
+            existing = (
+                WeighingTransaction.objects.select_for_update()
+                .filter(pk=validated_data["id"])
+                .first()
+            )
+            if existing:
+                # Retry sync: jangan sentuh data yang sudah ada.
+                if not self._is_open(existing):
+                    return existing
+                if validated_data.get("berat_tara_kg") is None:
+                    return existing
+                validated_data["created_at_local"] = existing.created_at_local
+
         berat_tara = validated_data.get("berat_tara_kg")
         if berat_tara is not None:
             from decimal import Decimal
@@ -417,3 +475,54 @@ class PriceListSerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = ["id", "created_at"]
+
+
+class CashEntrySerializer(serializers.ModelSerializer):
+    warehouse_name = serializers.ReadOnlyField(source="warehouse.name", default=None)
+
+    to_warehouse_name = serializers.ReadOnlyField(source="to_warehouse.name", default=None)
+
+    class Meta:
+        model = CashEntry
+        fields = [
+            "id",
+            "date",
+            "entry_type",
+            "category",
+            "description",
+            "amount",
+            "warehouse",
+            "warehouse_name",
+            "to_warehouse",
+            "to_warehouse_name",
+            "created_by",
+        ]
+        read_only_fields = ["id", "created_by"]
+
+    def validate(self, attrs):
+        def value(field):
+            return attrs.get(field, getattr(self.instance, field, None))
+
+        warehouse = value("warehouse")
+        if not warehouse:
+            raise serializers.ValidationError({"warehouse": "Gudang wajib dipilih."})
+        if value("entry_type") != "transfer":
+            attrs["to_warehouse"] = None
+        elif not value("to_warehouse"):
+            raise serializers.ValidationError({"to_warehouse": "Gudang tujuan wajib dipilih."})
+        elif value("to_warehouse") == warehouse:
+            raise serializers.ValidationError(
+                {"to_warehouse": "Gudang tujuan harus berbeda dari gudang asal."}
+            )
+        return attrs
+
+    def validate_amount(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Jumlah harus lebih dari 0.")
+        return value
+
+    def validate_category(self, value):
+        return strip_tags(value).strip()
+
+    def validate_description(self, value):
+        return strip_tags(value).strip()

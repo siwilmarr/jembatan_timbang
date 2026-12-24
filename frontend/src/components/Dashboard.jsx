@@ -1,14 +1,21 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useSerial } from "../hooks/useSerial";
-import { cacheSyncedTransactionLocally, db, getPendingTransactions } from "../db/db";
+import { shouldAutoConnect, useSerial } from "../hooks/useSerial";
+import { cacheSyncedTransactionLocally, db, discardLocalTransaction, getPendingTransactions } from "../db/db";
 import { syncPendingTransactions } from "../services/syncService";
 import { APP_MODE, API_BASE_URL } from "../config/env";
 import WeighingForm from "./WeighingForm";
 import SyncStatus from "./SyncStatus";
 import SettingsPanel, { loadSerialConfig } from "./Settingspanel";
 import DebugPanel from "./DebugPanel";
+import { formatKg } from "../utils/format";
+
+const isOpenCycle = (tx) =>
+  tx.jenis_timbang === "gross" &&
+  tx.berat_tara_kg == null &&
+  tx.berat_bersih_kg == null &&
+  tx.pasangan == null;
 
 export default function Dashboard({ userRole, operatorUsername, userWarehouse, assignedScale }) {
   const {
@@ -20,6 +27,7 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
     weight,
     isStable,
     error,
+    portBusy,
     zero,
     tare,
     clearTare,
@@ -30,6 +38,7 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
   } = useSerial();
 
   const [pendingCount, setPendingCount] = useState(0);
+  const [rejected, setRejected] = useState([]);
   const [serialConfig, setSerialConfig] = useState(loadSerialConfig());
   const [lockedWeight, setLockedWeight] = useState(null);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
@@ -58,6 +67,11 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
         (forceServerRefresh || Date.now() >= pendingSecondWeighRetryAfterRef.current)
       ) {
         pendingSecondWeighRequestRef.current = true;
+        // Dicatat SEBELUM request, supaya baris yang baru tersinkron saat request
+        // berjalan tidak ikut dianggap sudah selesai.
+        const openBefore = (await db.weighing_transactions.toArray()).filter(
+          (tx) => isOpenCycle(tx) && tx.sync_status === "synced"
+        );
         const response = await fetch(`${API_BASE_URL}/weighing/pending-second-weigh/`, {
           headers: { Authorization: `Token ${userToken}` },
         });
@@ -68,18 +82,22 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
           const payload = await response.json();
           const serverRows = Array.isArray(payload) ? payload : (payload.results || []);
           await Promise.all(serverRows.map((transaction) => cacheSyncedTransactionLocally(transaction)));
+          // Yang tidak lagi ada di daftar server sudah diselesaikan/dihapus di
+          // tempat lain. Operator hanya menerima daftar warehouse-nya sendiri.
+          const serverIds = new Set(serverRows.map((transaction) => transaction.id));
+          const stale = openBefore.filter(
+            (tx) =>
+              !serverIds.has(tx.id) &&
+              (userRole?.includes("Admin") || (tx.warehouse ?? tx.warehouse_id) == userWarehouse?.id)
+          );
+          await Promise.all(stale.map((tx) => discardLocalTransaction(tx.localId)));
           pendingSecondWeighRetryAfterRef.current = 0;
           setPendingSecondWeighError("");
         }
       }
 
       const localRows = await db.weighing_transactions.toArray();
-      const pendingRows = localRows.filter((transaction) =>
-        transaction.jenis_timbang === "gross" &&
-        transaction.berat_tara_kg == null &&
-        transaction.berat_bersih_kg == null &&
-        transaction.pasangan == null
-      );
+      const pendingRows = localRows.filter(isOpenCycle);
       pendingRows.sort((a, b) => new Date(a.created_at_local) - new Date(b.created_at_local));
       setPendingSecondWeigh(pendingRows);
     } catch (error) {
@@ -93,23 +111,35 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
 
   // Fetch daftar alat timbangan aktif dari backend
   useEffect(() => {
+    const applyScales = (list) => {
+      setScales(list);
+      if (assignedScale?.id) {
+        setSelectedScaleId(String(assignedScale.id));
+      } else if (list.length === 1) {
+        setSelectedScaleId(String(list[0].id));
+      }
+    };
     const fetchScales = async () => {
       try {
+        // Salinan lokal dulu, supaya alat bisa dipilih saat offline.
+        const cached = await db.scales.toArray();
+        if (cached.length > 0) applyScales(cached);
         const res = await fetch(`${API_BASE_URL}/scales/?active_only=1`, { headers });
         if (res.ok) {
           const data = await res.json();
-          setScales(data);
-          if (assignedScale?.id) {
-            setSelectedScaleId(String(assignedScale.id));
-          } else if (data.length === 1) {
-            setSelectedScaleId(String(data[0].id));
-          }
+          const list = Array.isArray(data) ? data : (data.results || []);
+          applyScales(list);
+          await db.scales.clear();
+          await db.scales.bulkPut(list);
         }
       } catch (e) {
         console.warn("Gagal memuat daftar alat timbangan:", e);
       }
     };
-    if (APP_MODE !== "demo") fetchScales();
+    if (APP_MODE === "demo") return undefined;
+    fetchScales();
+    window.addEventListener("online", fetchScales);
+    return () => window.removeEventListener("online", fetchScales);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -128,7 +158,10 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
   const isAdmin = userRole?.includes("Admin");
 
   useEffect(() => {
-    const refreshPending = () => getPendingTransactions().then((rows) => setPendingCount(rows.length));
+    const refreshPending = () => getPendingTransactions().then((rows) => {
+      setPendingCount(rows.length);
+      setRejected(rows.filter((tx) => tx.sync_error));
+    });
     refreshPending();
     refreshPendingSecondWeigh();
     const interval = setInterval(() => {
@@ -150,10 +183,22 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
     };
   }, []);
 
-  // Auto-connect dinonaktifkan: port serial tidak aman untuk dibuka otomatis
-  // setelah hard reload karena browser bisa masih menyimpan state port lama.
-  // Semua koneksi serial harus dipicu secara eksplisit oleh user untuk
-  // mencegah race condition dan error "Port is already open".
+  // Sambung otomatis kalau operator sebelumnya terhubung dan tidak menekan
+  // "Putuskan". Gagal membuka akan dicoba ulang oleh useSerial.
+  const autoConnectTriedRef = useRef(false);
+  useEffect(() => {
+    if (APP_MODE === "demo" || autoConnectTriedRef.current || !effectiveScale) return;
+    autoConnectTriedRef.current = true;
+    if (shouldAutoConnect()) connect(effectiveSerialConfig, false, { auto: true });
+  }, [effectiveScale]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleDiscard = async (tx) => {
+    if (!confirm(`Buang data ${tx.nomor_polisi} dari perangkat ini? Data yang belum masuk server tidak bisa dikembalikan.`)) return;
+    await discardLocalTransaction(tx.localId);
+    setRejected((rows) => rows.filter((row) => row.localId !== tx.localId));
+    refreshPendingSecondWeigh(true);
+  };
+
   const handleLock = () => {
     if (isStable) setLockedWeight(tareWeight !== 0 ? netWeight : weight);
   };
@@ -161,72 +206,11 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
   return (
     <>
       <div id="dashboard-root" className="dashboard dashboard--compact">
-        <header className="dashboard__header">
+        <div className="dashboard__toolbar">
           <h1>Jembatan Timbang</h1>
-          <SyncStatus pendingCount={pendingCount} />
-        </header>
-
-        {isAdmin && (
-          <SettingsPanel
-            config={serialConfig}
-            onChange={setSerialConfig}
-            isConnected={isConnected}
-            onTestConnection={() => testConnection(serialConfig)}
-          />
-        )}
-
-        {pendingSecondWeighError && (
-          <div className="pending-second-weigh-error" role="status">
-            <span>{pendingSecondWeighError}</span>
-            <button type="button" className="btn-secondary" onClick={() => refreshPendingSecondWeigh(true)}>
-              Coba lagi
-            </button>
-          </div>
-        )}
-
-        {pendingSecondWeigh.length > 0 && (
-          <details className="pending-second-weigh">
-            <summary>Menunggu timbang kedua <strong>{pendingSecondWeigh.length}</strong></summary>
-            <div className="pending-second-weigh__list">
-              {pendingSecondWeigh.map((transaction) => (
-                <button
-                  key={transaction.id}
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => setSelectedPendingTransaction(transaction)}
-                >
-                  <strong>{transaction.nomor_polisi}</strong>
-                  <span>{Number(transaction.berat_kg || 0).toLocaleString("id-ID")} kg</span>
-                  <span>Timbang ke-2</span>
-                </button>
-              ))}
-            </div>
-          </details>
-        )}
-
-        {userRole?.includes("Admin") && (
-          <DebugPanel
-            isTestingMode={isTestingMode}
-            onToggleTestingMode={setIsTestingMode}
-            debugLog={debugLog}
-            clearDebugLog={clearDebugLog}
-            isConnected={isConnected}
-          />
-        )}
-
         {APP_MODE !== "demo" && (scales.length > 0 || assignedScale) && (
-          <div style={{
-            background: "#f8fafc",
-            border: "1px solid #e2e8f0",
-            borderRadius: "10px",
-            padding: "0.75rem 1rem",
-            marginBottom: "1rem",
-            display: "flex",
-            alignItems: "center",
-            gap: "0.75rem",
-            flexWrap: "wrap",
-          }}>
-            <span style={{ fontWeight: 600, fontSize: "0.9rem", color: "#475569" }}>
+          <div className="scale-bar">
+            <span className="scale-bar__label">
               🔌 {isAdmin ? "Alat Timbangan:" : "Timbangan Operator:"}
             </span>
             {isAdmin ? (
@@ -234,17 +218,6 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
                 value={selectedScaleId}
                 onChange={e => setSelectedScaleId(e.target.value)}
                 disabled={isConnected}
-                style={{
-                  padding: "0.4rem 0.8rem",
-                  borderRadius: "8px",
-                  border: "1px solid #cbd5e1",
-                  fontSize: "0.88rem",
-                  background: isConnected ? "#f1f5f9" : "#fff",
-                  color: "#334155",
-                  fontWeight: 500,
-                  cursor: isConnected ? "not-allowed" : "pointer",
-                  minWidth: "220px",
-                }}
               >
                 <option value="">-- Pilih Alat Timbangan --</option>
                 {scales.map(sc => (
@@ -271,117 +244,194 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
           </div>
         )}
 
-        <section className="dashboard__scale-panel">
-          <div className="scale-panel__connection" style={{ display: "flex", gap: "0.5rem" }}>
-            {!isConnected ? (
-              <>
+        {isAdmin && (
+          <SettingsPanel
+            config={serialConfig}
+            onChange={setSerialConfig}
+            isConnected={isConnected}
+            onTestConnection={() => testConnection(serialConfig)}
+          />
+        )}
+
+        {userRole?.includes("Admin") && (
+          <DebugPanel
+            isTestingMode={isTestingMode}
+            onToggleTestingMode={setIsTestingMode}
+            debugLog={debugLog}
+            clearDebugLog={clearDebugLog}
+            isConnected={isConnected}
+          />
+        )}
+
+          <SyncStatus pendingCount={pendingCount} />
+        </div>
+
+        {pendingSecondWeighError && (
+          <div className="pending-second-weigh-error" role="status">
+            <span>{pendingSecondWeighError}</span>
+            <button type="button" className="btn-secondary" onClick={() => refreshPendingSecondWeigh(true)}>
+              Coba lagi
+            </button>
+          </div>
+        )}
+
+        {rejected.length > 0 && (
+          <details className="pending-second-weigh pending-second-weigh--rejected" open>
+            <summary>Ditolak server <strong>{rejected.length}</strong></summary>
+            <ul className="rejected-list">
+              {rejected.map((tx) => (
+                <li key={tx.localId}>
+                  <span><strong>{tx.nomor_polisi}</strong>: {tx.sync_error}</span>
+                  <button type="button" className="btn-secondary" onClick={() => handleDiscard(tx)}>
+                    Buang data lokal
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+
+        {pendingSecondWeigh.length > 0 && (
+          <details className="pending-second-weigh">
+            <summary>Menunggu Timbang 2 <strong>{pendingSecondWeigh.length}</strong></summary>
+            <div className="pending-second-weigh__list">
+              {pendingSecondWeigh.map((transaction) => (
                 <button
-                  onClick={() => {
-                    if (isTestingMode || APP_MODE === "demo") {
-                      // Kalau ada kendaraan pending tare dipilih → pakai skenario tare (1.000 kg)
-                      // Kalau tidak ada (gross baru) → pakai skenario gross (3.500 kg)
-                      const scenario = selectedPendingTransaction ? "engkel_tara" : "engkel";
-                      connectSimulated(scenario);
-                    } else {
-                      connect(effectiveSerialConfig, false);
-                    }
-                  }}
-                  disabled={!isTestingMode && APP_MODE !== "demo" && !effectiveScale}
-                  title={!effectiveScale ? "Admin perlu menetapkan alat timbang untuk akun ini" : ""}
+                  key={transaction.id}
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setSelectedPendingTransaction(transaction)}
                 >
-                  🔌 Hubungkan Timbangan
+                  <strong>{transaction.nomor_polisi}</strong>
+                  <span>{formatKg(transaction.berat_kg)}</span>
+                  <span>Timbang 2</span>
                 </button>
-                {!isTestingMode && (isAdmin || APP_MODE !== "demo") && (
-                  <button
-                    className="btn-secondary"
-                    onClick={() => connect(effectiveSerialConfig, true)}
-                    title="Pilih port baru secara manual"
-                    disabled={APP_MODE !== "demo" && !effectiveScale}
-                  >
-                    🔍 Pilih Port Baru
-                  </button>
-                )}
-              </>
-            ) : (
-              <>
-                <button className="btn-disconnect" onClick={disconnect}>Putuskan Koneksi</button>
-                {isAdmin && !isTestingMode && (
-                  <button
-                    className="btn-secondary"
-                    onClick={() => connect(effectiveSerialConfig, true)}
-                    title="Sambungkan ulang ke port lain"
-                  >
-                    🔄 Ganti Port / Reconnect
-                  </button>
-                )}
-              </>
-            )}
-          </div>
-
-          <div className="scale-panel__readouts">
-            <div className={`weight-display ${isStable ? "weight-display--stable" : ""}`}>
-              <span className="weight-display__label">Gross</span>
-              <span className="weight-display__val">{weight.toFixed(2)} kg</span>
+              ))}
             </div>
-            {tareWeight !== 0 && (
-              <div className="weight-display weight-display--net">
-                <span className="weight-display__label">Netto</span>
-                <span className="weight-display__val">{netWeight.toFixed(2)} kg</span>
-              </div>
-            )}
-          </div>
-
-          <div className="scale-panel__status">
-            <span className={`badge ${isStable ? "badge--success" : "badge--warning"}`}>
-              {isStable ? "● Stabil" : "○ Mengukur..."}
-            </span>
-            <span className="badge badge--info">
-              Mode: {APP_MODE === "demo" ? "Demo" : "Production"}
-            </span>
-            {selectedScale && (
-              <span className="badge badge--info">
-                {selectedScale.name}
-              </span>
-            )}
-            <span className={`badge ${isOnline ? "badge--success" : "badge--danger"}`}>
-              {isOnline ? "Online" : "Offline"}
-            </span>
-            {tareWeight !== 0 && (
-              <span className="badge badge--secondary">
-                Tara: {tareWeight.toFixed(2)} kg
-              </span>
-            )}
-          </div>
-
-          <div className="scale-panel__actions">
-            <button disabled={!isStable} onClick={handleLock}>
-              Stabilize / Lock
-            </button>
-            <button disabled={!isConnected || !isStable} onClick={zero} title="Reset titik nol (mis. platform belum benar-benar kosong)">
-              Zero
-            </button>
-            {tareWeight === 0 ? (
-              <button disabled={!isConnected || !isStable} onClick={tare} title="Simpan berat saat ini sebagai tara (mis. berat kendaraan kosong)">
-                Tare
-              </button>
-            ) : (
-              <button onClick={clearTare} className="btn-danger">
-                Hapus Tare
-              </button>
-            )}
-            <button type="button" onClick={() => syncPendingTransactions().catch(console.error)}>
-              Sinkronkan Sekarang
-            </button>
-          </div>
-
-          {error && <p className="error">{error}</p>}
-        </section>
+          </details>
+        )}
 
         <WeighingForm
           lockedWeight={lockedWeight}
           operatorUsername={operatorUsername}
           userWarehouse={userWarehouse}
           selectedPendingTransaction={selectedPendingTransaction}
+          scalePanel={(
+            <section className="dashboard__scale-panel">
+              <div className="scale-panel__connection">
+                {!isConnected ? (
+                  <>
+                    <button type="button"
+                      onClick={() => {
+                        if (isTestingMode || APP_MODE === "demo") {
+                          // Kalau ada kendaraan pending tare dipilih → pakai skenario tare (1.000 kg)
+                          // Kalau tidak ada (gross baru) → pakai skenario gross (3.500 kg)
+                          const scenario = selectedPendingTransaction ? "engkel_tara" : "engkel";
+                          connectSimulated(scenario);
+                        } else {
+                          connect(effectiveSerialConfig, false);
+                        }
+                      }}
+                      disabled={!isTestingMode && APP_MODE !== "demo" && !effectiveScale}
+                      title={!effectiveScale ? "Admin perlu menetapkan alat timbang untuk akun ini" : ""}
+                    >
+                      🔌 Hubungkan Timbangan
+                    </button>
+                    {!isTestingMode && (isAdmin || APP_MODE !== "demo") && (
+                      <button type="button"
+                        className="btn-secondary"
+                        onClick={() => connect(effectiveSerialConfig, true)}
+                        title="Pilih port baru secara manual"
+                        disabled={APP_MODE !== "demo" && !effectiveScale}
+                      >
+                        🔍 Pilih Port Baru
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <button type="button" className="btn-disconnect" onClick={disconnect}>Putuskan Koneksi</button>
+                    {isAdmin && !isTestingMode && (
+                      <button type="button"
+                        className="btn-secondary"
+                        onClick={() => connect(effectiveSerialConfig, true)}
+                        title="Sambungkan ulang ke port lain"
+                      >
+                        🔄 Ganti Port / Reconnect
+                      </button>
+                    )}
+                  </>
+                )}
+                <div className="scale-panel__status">
+                  <span className={`badge ${isStable ? "badge--success" : "badge--warning"}`}>
+                    {isStable ? "● Stabil" : "○ Mengukur..."}
+                  </span>
+                  {APP_MODE === "demo" && <span className="badge badge--danger">Mode Demo</span>}
+                  <span className={`badge ${isOnline ? "badge--success" : "badge--danger"}`}>
+                    {isOnline ? "Online" : "Offline"}
+                  </span>
+                </div>
+              </div>
+
+              {error && (
+                <div className="serial-alert" role="alert">
+                  <strong>{error}</strong>
+                  {portBusy && (
+                    <ol>
+                      <li>Tutup program timbangan lain dan browser lain di komputer ini.</li>
+                      <li>Cabut kabel USB timbangan, tunggu 5 detik, lalu pasang lagi.</li>
+                      <li>Masih gagal? Klik <b>Pilih Port Baru</b> dan pilih port COM timbangan.</li>
+                      <li>Terakhir, restart komputer.</li>
+                    </ol>
+                  )}
+                </div>
+              )}
+
+              <div className="scale-panel__readouts">
+                <div className={`locked-display ${lockedWeight !== null ? "locked-display--on" : ""}`}>
+                  <span className="locked-display__label">Berat Terkunci</span>
+                  <span className="locked-display__val">
+                    {lockedWeight !== null ? formatKg(lockedWeight) : "Belum dikunci"}
+                  </span>
+                  {lockedWeight !== null && (
+                    <button type="button" className="btn-secondary" onClick={() => setLockedWeight(null)}>
+                      Buka kunci
+                    </button>
+                  )}
+                </div>
+                <div className={`weight-display ${isStable ? "weight-display--stable" : ""}`}>
+                  <span className="weight-display__label">Berat di timbangan</span>
+                  <span className="weight-display__val">{formatKg(weight)}</span>
+                  {tareWeight !== 0 && (
+                    <span className="weight-display__label">
+                      Setelah tare {formatKg(netWeight)} · Tare {formatKg(tareWeight)}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="scale-panel__actions">
+                <button type="button" className="btn-lock" disabled={!isStable} onClick={handleLock}>
+                  🔒 Kunci Berat
+                </button>
+                <button type="button" className="btn-secondary" disabled={!isConnected || !isStable} onClick={zero} title="Reset titik nol (mis. platform belum benar-benar kosong)">
+                  Zero
+                </button>
+                {tareWeight === 0 ? (
+                  <button type="button" className="btn-secondary" disabled={!isConnected || !isStable} onClick={tare} title="Simpan berat saat ini sebagai tara (mis. berat kendaraan kosong)">
+                    Tare
+                  </button>
+                ) : (
+                  <button type="button" onClick={clearTare} className="btn-danger">
+                    Hapus Tare
+                  </button>
+                )}
+                <button type="button" className="btn-secondary" onClick={() => syncPendingTransactions().catch(console.error)}>
+                  Sinkronkan
+                </button>
+              </div>
+            </section>
+          )}
           onSaved={(savedTx) => {
             setLockedWeight(null);
             setLastSaved(savedTx);

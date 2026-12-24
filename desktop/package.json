@@ -1,0 +1,31 @@
+{
+  "name": "jembatan-timbang-desktop",
+  "productName": "Jembatan Timbang",
+  "version": "1.0.0",
+  "description": "Aplikasi desktop Jembatan Timbang (offline, sinkron otomatis)",
+  "author": "Jembatan Timbang",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "renderer": "node build-renderer.js",
+    "start": "electron .",
+    "dist:win": "npm run renderer && electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "id.jembatantimbang.desktop",
+    "productName": "Jembatan Timbang",
+    "files": ["main.js", "serial.js", "renderer/**/*"],
+    "directories": { "output": "dist" },
+    "win": { "target": "nsis" },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "JembatanTimbang-Setup-${version}.exe",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

@@ -7,6 +7,8 @@ const SERIAL_CONNECTION_EVENT = "serial-connection-state";
 export default function ClientRegistration() {
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+    // Aplikasi desktop sudah memuat asetnya dari disk.
+    if (window.location.protocol === "app:") return;
 
     let registration = null;
     let serialConnected = false;

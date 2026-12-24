@@ -3424,3 +3424,162 @@ select:focus {
   }
 }
 
+.scale-bar .scale-bar__refresh {
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #2563eb;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.scale-bar__refresh--busy span {
+  display: inline-block;
+  animation: scale-refresh 0.8s linear infinite;
+}
+
+@keyframes scale-refresh {
+  to { transform: rotate(360deg); }
+}
+
+.scale-bar__error {
+  color: #b91c1c;
+  font-size: 0.76rem;
+}
+
+/* === Akses jenis timbangan === */
+.admin-panel .admin-access {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+
+.admin-panel .admin-access legend {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.admin-panel .weighing-form .admin-access label {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 500;
+}
+
+.admin-access input {
+  width: auto;
+}
+
+.admin-access small {
+  color: #64748b;
+  font-size: 0.75rem;
+}
+
+/* === Login compact === */
+.login-container {
+  min-height: 100vh;
+  padding: 0.75rem;
+}
+
+.login-container .login-card {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  max-width: 660px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  text-align: left;
+}
+
+.login-about {
+  padding: 1.25rem;
+  background: #0f4c81;
+  color: #ffffff;
+}
+
+.login-about h2 {
+  margin: 0 0 0.4rem;
+  font-size: 1.2rem;
+}
+
+.login-about p {
+  margin: 0 0 0.6rem;
+  font-size: 0.86rem;
+}
+
+.login-about ul {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.login-panel {
+  padding: 1.25rem;
+  align-self: center;
+}
+
+.login-panel .login-card__header h3 {
+  margin: 0;
+  font-size: 1.1rem;
+  color: #0f172a;
+}
+
+.login-panel .login-card__header p {
+  margin: 0.15rem 0 0.75rem;
+  font-size: 0.8rem;
+}
+
+.login-panel .login-form {
+  gap: 0.6rem;
+}
+
+.login-panel .login-form__label {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 0.2rem;
+  font-size: 0.82rem;
+}
+
+.login-panel .login-form__label > input,
+.login-panel .login-form__label > div {
+  flex: none;
+  width: 100%;
+}
+
+.login-panel input {
+  height: 2.3rem;
+  padding-top: 0.35rem;
+  padding-bottom: 0.35rem;
+  border-radius: 6px;
+  font-size: 0.9rem;
+}
+
+.login-panel .login-form__submit {
+  margin-top: 0.2rem;
+  padding: 0.55rem;
+  font-size: 0.92rem;
+}
+
+.login-panel .login-form__error {
+  padding: 0.45rem 0.6rem;
+  font-size: 0.8rem;
+}
+
+@media (max-width: 620px) {
+  .login-container .login-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

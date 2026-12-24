@@ -21,6 +21,8 @@ class UserProfile(models.Model):
     weighing_scale = models.ForeignKey(
         "WeighingScale", on_delete=models.SET_NULL, null=True, blank=True
     )
+    # Jenis timbangan yang boleh dipakai operator. Kosong = semua.
+    weighing_types = models.ManyToManyField("WeighingType", blank=True)
 
     def __str__(self):
         return f"{self.user.username} - {self.warehouse.name if self.warehouse else 'No Warehouse'}"

@@ -64,9 +64,21 @@ export default function Login({ onLoginSuccess }) {
   return (
     <div className="login-container">
       <div className="login-card">
+        <div className="login-about">
+          <h2>🚛 Jembatan Timbang</h2>
+          <p>Aplikasi pencatatan timbangan truk dan muatan untuk pos timbang dan gudang.</p>
+          <ul>
+            <li>Membaca berat langsung dari alat timbang, lalu menghitung Berat Bersih dari Timbang 1 dan Timbang 2.</li>
+            <li>Mencatat Barang Masuk dan Barang Keluar, lengkap dengan tiket dan kuitansi.</li>
+            <li>Laporan serta arus kas per gudang.</li>
+            <li>Timbangan tetap tersimpan saat internet putus dan terkirim otomatis saat tersambung lagi.</li>
+          </ul>
+        </div>
+
+        <div className="login-panel">
         <div className="login-card__header">
-          <h2>Jembatan Timbang</h2>
-          <p>Silakan masuk untuk melanjutkan operasional</p>
+          <h3>Masuk</h3>
+          <p>Gunakan akun yang diberikan Admin</p>
         </div>
 
         <form onSubmit={handleSubmit} className="login-form">
@@ -121,6 +133,7 @@ export default function Login({ onLoginSuccess }) {
             {loading ? "Menghubungkan..." : "Masuk"}
           </button>
         </form>
+        </div>
       </div>
     </div>
   );

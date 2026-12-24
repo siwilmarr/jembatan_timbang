@@ -154,11 +154,13 @@ export default function AdminPanel({ userRole = [] }) {
     setError("");
     try {
       if (activeSubTab === "users") {
-        const [uRes, wRes, sRes] = await Promise.all([
+        const [uRes, wRes, sRes, tRes] = await Promise.all([
           fetch(`${API_BASE}/users/`, { headers }),
           fetch(`${API_BASE}/warehouses/`, { headers }),
           fetch(`${API_BASE}/scales/`, { headers }),
+          fetch(`${API_BASE}/weighing-types/`, { headers }),
         ]);
+        if (tRes.ok) setWeighingTypes(await tRes.json());
         if (uRes.ok) setUsers(await uRes.json());
         if (wRes.ok) setWarehouses(await wRes.json());
         if (sRes.ok) setScales(await sRes.json());
@@ -262,6 +264,8 @@ export default function AdminPanel({ userRole = [] }) {
         profile: {
           warehouse: userForm.warehouse ? Number(userForm.warehouse) : null,
           weighing_scale: userForm.weighing_scale ? Number(userForm.weighing_scale) : null,
+          // Admin tidak dibatasi.
+          weighing_types: userForm.roles_write.includes("Operator") ? userForm.weighing_types || [] : [],
         },
       };
       if (userForm.password) {
@@ -902,6 +906,33 @@ export default function AdminPanel({ userRole = [] }) {
               </select>
             </label>
 
+            {userForm.roles_write.includes("Operator") && (
+              <fieldset className="admin-access">
+                <legend>Akses Jenis Timbangan</legend>
+                {weighingTypes.map((type) => (
+                  <label key={type.id}>
+                    <input
+                      type="checkbox"
+                      checked={(userForm.weighing_types || []).includes(type.id)}
+                      onChange={(e) => {
+                        const current = userForm.weighing_types || [];
+                        setUserForm({
+                          ...userForm,
+                          weighing_types: e.target.checked ? [...current, type.id] : current.filter((id) => id !== type.id),
+                        });
+                      }}
+                    />
+                    {type.name}
+                  </label>
+                ))}
+                <small>
+                  {(userForm.weighing_types || []).length === 0
+                    ? "Tidak ada yang dicentang: operator boleh memakai semua jenis."
+                    : "Operator hanya bisa memakai yang dicentang."}
+                </small>
+              </fieldset>
+            )}
+
             <div style={{ display: "flex", gap: "0.5rem", marginTop: "1rem" }}>
               <button type="submit" className="btn-primary" style={{ flex: 1 }}>Simpan</button>
               {userForm.id && (
@@ -954,6 +985,7 @@ export default function AdminPanel({ userRole = [] }) {
                             roles_write: u.roles || ["Operator"],
                             warehouse: u.profile?.warehouse || "",
                             weighing_scale: u.profile?.weighing_scale || "",
+                            weighing_types: u.profile?.weighing_types || [],
                           })}
                         >
                           Edit

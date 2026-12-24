@@ -16,6 +16,7 @@ from .models import (
 )
 
 
+from .permissions import allowed_weighing_types
 from django.db import transaction
 from django.utils.html import strip_tags
 
@@ -218,6 +219,13 @@ class WeighingTransactionSerializer(serializers.ModelSerializer):
                         "Hubungi Admin."
                     )
 
+                allowed = allowed_weighing_types(request.user)
+                type_name = attrs.get("weighing_type") or getattr(existing, "weighing_type", "")
+                if allowed is not None and type_name not in {item.name for item in allowed}:
+                    raise serializers.ValidationError(
+                        "Anda tidak punya akses ke jenis timbangan ini."
+                    )
+
         # Validation for IN/OUT cycle
         nomor_polisi = attrs.get("nomor_polisi")
         jenis_timbang = attrs.get("jenis_timbang")
@@ -322,6 +330,9 @@ class WeighingTransactionSerializer(serializers.ModelSerializer):
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
+    weighing_types = serializers.PrimaryKeyRelatedField(
+        queryset=WeighingType.objects.all(), many=True, required=False
+    )
     warehouse_name = serializers.ReadOnlyField(source="warehouse.name", default=None)
     weighing_scale_name = serializers.ReadOnlyField(
         source="weighing_scale.name", default=None
@@ -337,6 +348,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "warehouse_name",
             "weighing_scale",
             "weighing_scale_name",
+            "weighing_types",
         ]
 
 
@@ -412,10 +424,11 @@ class UserSerializer(serializers.ModelSerializer):
                 group, _ = Group.objects.get_or_create(name=role_name)
                 user.groups.add(group)
 
-        if profile_data:
-            UserProfile.objects.create(user=user, **profile_data)
-        else:
-            UserProfile.objects.create(user=user)
+        profile_data = dict(profile_data or {})
+        weighing_types = profile_data.pop("weighing_types", None)
+        profile = UserProfile.objects.create(user=user, **profile_data)
+        if weighing_types is not None:
+            profile.weighing_types.set(weighing_types)
         return user
 
     def update(self, instance, validated_data):
@@ -445,6 +458,8 @@ class UserSerializer(serializers.ModelSerializer):
                 "weighing_scale", profile.weighing_scale
             )
             profile.save()
+            if "weighing_types" in profile_data:
+                profile.weighing_types.set(profile_data["weighing_types"])
 
         return instance
 

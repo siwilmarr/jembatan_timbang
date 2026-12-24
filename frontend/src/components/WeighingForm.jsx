@@ -404,6 +404,12 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
       return;
     }
 
+    // Timbang 2 bisa membawa jenis dari operator lain; daftar ini sudah disaring server sesuai akses.
+    if (weighingTypes.length > 0 && !weighingTypes.some((wt) => wt.name === form.weighing_type)) {
+      showToast("Anda tidak punya akses ke jenis timbangan ini.", "error");
+      return;
+    }
+
     if (activeCycle && form.jenis_timbang === activeCycle.jenis_timbang) {
       showToast("Kendaraan ini sudah memiliki transaksi aktif dengan tipe yang sama. Harap selesaikan siklus timbangan terlebih dahulu.", "error");
       return;

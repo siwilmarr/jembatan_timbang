@@ -82,3 +82,10 @@ class IsAdminUserOnly(permissions.BasePermission):
             or request.user.groups.filter(name="Admin").exists()
         )
         return is_admin
+
+
+def allowed_weighing_types(user):
+    """Jenis timbangan yang boleh dipakai operator; None = tidak dibatasi."""
+    from .models import WeighingType
+
+    return list(WeighingType.objects.filter(userprofile__user=user)) or None

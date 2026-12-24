@@ -6,7 +6,7 @@ from django.contrib.auth.models import Group, User
 from django.test import override_settings
 from rest_framework.test import APITestCase
 
-from .models import CashEntry, UserProfile, Warehouse, WeighingTransaction
+from .models import CashEntry, UserProfile, Warehouse, WeighingTransaction, WeighingType
 
 
 @override_settings(SECURE_SSL_REDIRECT=False)
@@ -164,3 +164,34 @@ class OperatorOverwriteTests(APITestCase):
             (row["stok_awal"], row["masuk"], row["keluar"], row["stok_akhir"], row["transaksi"]),
             (12000, 7000, 5000, 14000, 2),
         )
+
+
+class WeighingTypeAccessTests(APITestCase):
+    def setUp(self):
+        warehouse = Warehouse.objects.create(name="G")
+        self.sawit = WeighingType.objects.create(name="Sawit")
+        WeighingType.objects.create(name="Pupuk")
+        self.operator = User.objects.create_user("op_akses", password="x")
+        self.operator.groups.add(Group.objects.get_or_create(name="Operator")[0])
+        self.profile = UserProfile.objects.create(user=self.operator, warehouse=warehouse)
+        self.client.force_authenticate(self.operator)
+
+    def _names(self):
+        return sorted(item["name"] for item in self.client.get("/api/weighing-types/").data)
+
+    def _sync(self, type_name):
+        return self.client.post("/api/weighing/sync/", [{
+            "id": str(uuid.uuid4()), "nomor_polisi": "B 1 " + type_name, "jenis_timbang": "gross",
+            "berat_kg": "1000.00", "weighing_type": type_name,
+            "created_at_local": "2026-01-01T08:00:00Z",
+        }], format="json").data
+
+    def test_without_restriction_all_types_are_usable(self):
+        self.assertEqual(self._names(), ["Pupuk", "Sawit"])
+        self.assertEqual(self._sync("Pupuk")["synced_count"], 1)
+
+    def test_operator_is_limited_to_granted_types(self):
+        self.profile.weighing_types.set([self.sawit])
+        self.assertEqual(self._names(), ["Sawit"])
+        self.assertEqual(self._sync("Pupuk")["failed_count"], 1)
+        self.assertEqual(self._sync("Sawit")["synced_count"], 1)

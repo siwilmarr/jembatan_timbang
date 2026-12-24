@@ -40,6 +40,7 @@ from .serializers import (
     CashEntrySerializer,
 )
 from .permissions import (
+    allowed_weighing_types,
     IsAdminOrOperatorMaster,
     IsAdminOrReadOnly,
     IsAdminOrReadOnlyMaster,
@@ -371,6 +372,11 @@ class WeighingTypeViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = super().get_queryset()
+        user = self.request.user
+        if not (user.is_superuser or user.groups.filter(name="Admin").exists()):
+            allowed = allowed_weighing_types(user)
+            if allowed is not None:
+                qs = qs.filter(pk__in=[item.pk for item in allowed])
         active_only = self.request.query_params.get("active_only")
         if active_only == "1":
             qs = qs.filter(is_active=True)

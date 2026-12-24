@@ -11,6 +11,9 @@ import SettingsPanel, { loadSerialConfig } from "./Settingspanel";
 import DebugPanel from "./DebugPanel";
 import { formatKg } from "../utils/format";
 
+// Alat timbang pilihan terakhir, supaya tidak hilang saat halaman dimuat ulang.
+const SELECTED_SCALE_KEY = "jembatan_timbang_alat_dipilih";
+
 const isOpenCycle = (tx) =>
   tx.jenis_timbang === "gross" &&
   tx.berat_tara_kg == null &&
@@ -52,7 +55,14 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
 
   // Master Alat Timbangan
   const [scales, setScales] = useState([]);
-  const [selectedScaleId, setSelectedScaleId] = useState(assignedScale?.id ? String(assignedScale.id) : "");
+  const [chosenScaleId, setChosenScaleId] = useState(() => localStorage.getItem(SELECTED_SCALE_KEY) || "");
+  const [scalesReady, setScalesReady] = useState(false);
+  const [scaleStatus, setScaleStatus] = useState(""); // "" | "loading" | "error"
+
+  const chooseScale = (id) => {
+    setChosenScaleId(id);
+    localStorage.setItem(SELECTED_SCALE_KEY, id);
+  };
 
   const userToken = typeof window !== "undefined" ? localStorage.getItem("user_token") : "";
   const headers = { "Content-Type": "application/json", Authorization: `Token ${userToken}` };
@@ -109,41 +119,52 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
     }
   };
 
-  // Fetch daftar alat timbangan aktif dari backend
-  useEffect(() => {
-    const applyScales = (list) => {
+  // Ambil daftar alat timbangan aktif dari backend (juga dipakai tombol muat ulang).
+  const reloadScales = async () => {
+    setScaleStatus("loading");
+    try {
+      const res = await fetch(`${API_BASE_URL}/scales/?active_only=1`, { headers });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const list = Array.isArray(data) ? data : (data.results || []);
       setScales(list);
-      if (assignedScale?.id) {
-        setSelectedScaleId(String(assignedScale.id));
-      } else if (list.length === 1) {
-        setSelectedScaleId(String(list[0].id));
-      }
-    };
-    const fetchScales = async () => {
-      try {
-        // Salinan lokal dulu, supaya alat bisa dipilih saat offline.
-        const cached = await db.scales.toArray();
-        if (cached.length > 0) applyScales(cached);
-        const res = await fetch(`${API_BASE_URL}/scales/?active_only=1`, { headers });
-        if (res.ok) {
-          const data = await res.json();
-          const list = Array.isArray(data) ? data : (data.results || []);
-          applyScales(list);
-          await db.scales.clear();
-          await db.scales.bulkPut(list);
-        }
-      } catch (e) {
-        console.warn("Gagal memuat daftar alat timbangan:", e);
-      }
-    };
+      setScaleStatus("");
+      await db.scales.clear();
+      await db.scales.bulkPut(list);
+    } catch (e) {
+      console.warn("Gagal memuat daftar alat timbangan:", e);
+      setScaleStatus("error");
+    } finally {
+      setScalesReady(true);
+    }
+  };
+
+  useEffect(() => {
     if (APP_MODE === "demo") return undefined;
-    fetchScales();
-    window.addEventListener("online", fetchScales);
-    return () => window.removeEventListener("online", fetchScales);
+    const loadScales = async () => {
+      // Salinan lokal dulu, supaya alat bisa dipilih saat offline.
+      const cached = await db.scales.toArray().catch(() => []);
+      if (cached.length > 0) {
+        setScales(cached);
+        setScalesReady(true);
+      }
+      await reloadScales();
+    };
+    loadScales();
+    window.addEventListener("online", reloadScales);
+    return () => window.removeEventListener("online", reloadScales);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Config serial & protokol yang efektif berdasarkan alat timbangan yang dipilih
+  // Dihitung tiap render: data akun baru tersedia setelah halaman tampil.
+  // Operator selalu memakai alat yang ditugaskan; admin memakai pilihannya.
+  const isAdmin = userRole?.includes("Admin");
+  const assignedId = assignedScale?.id ? String(assignedScale.id) : "";
+  const preferredIds = isAdmin ? [chosenScaleId, assignedId] : [assignedId, chosenScaleId];
+  const selectedScaleId =
+    preferredIds.find((id) => id && scales.some((s) => String(s.id) === id)) ||
+    (scales.length === 1 ? String(scales[0].id) : "");
   const selectedScale = scales.find(s => String(s.id) === selectedScaleId) || null;
   const effectiveScale = selectedScale || assignedScale || null;
   const effectiveSerialConfig = effectiveScale
@@ -155,7 +176,6 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
         indicator_type: effectiveScale.indicator_type,
       }
     : { ...serialConfig, indicator_type: "CAS" };
-  const isAdmin = userRole?.includes("Admin");
 
   useEffect(() => {
     const refreshPending = () => getPendingTransactions().then((rows) => {
@@ -187,10 +207,11 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
   // "Putuskan". Gagal membuka akan dicoba ulang oleh useSerial.
   const autoConnectTriedRef = useRef(false);
   useEffect(() => {
-    if (APP_MODE === "demo" || autoConnectTriedRef.current || !effectiveScale) return;
+    // Tunggu daftar alat supaya tidak tersambung dengan konfigurasi yang salah.
+    if (APP_MODE === "demo" || autoConnectTriedRef.current || !scalesReady || !effectiveScale) return;
     autoConnectTriedRef.current = true;
     if (shouldAutoConnect()) connect(effectiveSerialConfig, false, { auto: true });
-  }, [effectiveScale]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [effectiveScale, scalesReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleDiscard = async (tx) => {
     if (!confirm(`Buang data ${tx.nomor_polisi} dari perangkat ini? Data yang belum masuk server tidak bisa dikembalikan.`)) return;
@@ -208,7 +229,7 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
       <div id="dashboard-root" className="dashboard dashboard--compact">
         <div className="dashboard__toolbar">
           <h1>Jembatan Timbang</h1>
-        {APP_MODE !== "demo" && (scales.length > 0 || assignedScale) && (
+        {APP_MODE !== "demo" && (
           <div className="scale-bar">
             <span className="scale-bar__label">
               🔌 {isAdmin ? "Alat Timbangan:" : "Timbangan Operator:"}
@@ -216,7 +237,7 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
             {isAdmin ? (
               <select
                 value={selectedScaleId}
-                onChange={e => setSelectedScaleId(e.target.value)}
+                onChange={e => chooseScale(e.target.value)}
                 disabled={isConnected}
               >
                 <option value="">-- Pilih Alat Timbangan --</option>
@@ -228,6 +249,19 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
               </select>
             ) : (
               <strong>{assignedScale?.name || "Belum ditugaskan"}</strong>
+            )}
+            <button
+              type="button"
+              className={`scale-bar__refresh ${scaleStatus === "loading" ? "scale-bar__refresh--busy" : ""}`}
+              onClick={reloadScales}
+              disabled={scaleStatus === "loading"}
+              title="Muat ulang daftar alat timbang"
+              aria-label="Muat ulang daftar alat timbang"
+            >
+              <span aria-hidden="true">↻</span>
+            </button>
+            {scaleStatus === "error" && (
+              <span className="scale-bar__error" role="status">Gagal memuat, memakai data tersimpan</span>
             )}
             {effectiveScale && (
               <span style={{

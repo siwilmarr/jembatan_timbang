@@ -88,6 +88,13 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
     if (defaultTujuan) setForm((prev) => (prev.tujuan ? prev : { ...prev, tujuan: defaultTujuan }));
   }, [defaultTujuan]);
 
+  // Kursor langsung di Nomor Polisi. Di layar sentuh tidak, supaya keyboard tidak muncul sendiri.
+  const plateRef = useRef(null);
+  const focusPlate = () => {
+    if (window.matchMedia("(pointer: fine)").matches) plateRef.current?.focus({ preventScroll: true });
+  };
+  useEffect(focusPlate, []);
+
   const [destinations, setDestinations] = useState([]);
   const [cargos, setCargos] = useState([]);
   const [units, setUnits] = useState([]);
@@ -501,6 +508,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
       setSelectedWeighingType(null);
       setActiveCycle(null);
       onSaved?.(newTx);
+      focusPlate();
     } finally {
       isSubmittingRef.current = false;
       setIsSubmitting(false);
@@ -677,7 +685,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
               <div className="weighing-form__label-row">
                 <span>Nomor Polisi <span style={{ color: "#dc2626" }}>*</span></span>
               </div>
-              <input name="nomor_polisi" value={form.nomor_polisi} onChange={handleChange} required placeholder="Contoh: B 1234 CD" />
+              <input ref={plateRef} name="nomor_polisi" value={form.nomor_polisi} onChange={handleChange} required placeholder="Contoh: B 1234 CD" />
               {!activeCycle ? (
                 <span style={{
                   fontSize: "0.76rem",

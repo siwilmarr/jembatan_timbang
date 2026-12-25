@@ -98,7 +98,7 @@ export default function CashEntries({ entries, warehouses, defaultWarehouse, tok
   return (
     <section className="history-dashboard__table-container">
       <div className="cash-entries__header">
-        <h3>🧾 Kas Masuk &amp; Keluar</h3>
+        <h3>Kas Masuk &amp; Keluar</h3>
         <button type="button" onClick={() => openForm(null)} disabled={unavailable}>
           + Tambah Catatan
         </button>

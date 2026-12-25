@@ -1,4 +1,5 @@
 import "../style.css";
+import "../theme.css";
 import ClientRegistration from "./ClientRegistration";
 
 export const metadata = {

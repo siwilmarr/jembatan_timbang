@@ -723,7 +723,7 @@ export default function AdminPanel({ userRole = [] }) {
           className={`navbar__tab ${activeSubTab === "users" ? "navbar__tab--active" : ""}`}
           onClick={() => setActiveSubTab("users")}
         >
-          👤 Kelola User
+          Kelola User
         </button>
         <button
           hidden={!isAdmin}
@@ -731,7 +731,7 @@ export default function AdminPanel({ userRole = [] }) {
           className={`navbar__tab ${activeSubTab === "warehouses" ? "navbar__tab--active" : ""}`}
           onClick={() => setActiveSubTab("warehouses")}
         >
-          🏭 Kelola Gudang (Warehouse)
+          Kelola Gudang (Warehouse)
         </button>
         <button
           hidden={!isAdmin}
@@ -739,28 +739,28 @@ export default function AdminPanel({ userRole = [] }) {
           className={`navbar__tab ${activeSubTab === "destinations" ? "navbar__tab--active" : ""}`}
           onClick={() => setActiveSubTab("destinations")}
         >
-          📍 Kelola Tujuan
+          Kelola Tujuan
         </button>
         <button
           type="button"
           className={`navbar__tab ${activeSubTab === "cargos" ? "navbar__tab--active" : ""}`}
           onClick={() => setActiveSubTab("cargos")}
         >
-          📦 Kelola Muatan
+          Kelola Muatan
         </button>
         <button
           type="button"
           className={`navbar__tab ${activeSubTab === "units" ? "navbar__tab--active" : ""}`}
           onClick={() => setActiveSubTab("units")}
         >
-          🚛 Kelola Unit
+          Kelola Unit
         </button>
         <button
           type="button"
           className={`navbar__tab ${activeSubTab === "customers" ? "navbar__tab--active" : ""}`}
           onClick={() => setActiveSubTab("customers")}
         >
-          🤝 Kelola Customer/Supplier
+          Kelola Customer/Supplier
         </button>
         <button
           hidden={!isAdmin}
@@ -768,7 +768,7 @@ export default function AdminPanel({ userRole = [] }) {
           className={`navbar__tab ${activeSubTab === "weighing-types" ? "navbar__tab--active" : ""}`}
           onClick={() => setActiveSubTab("weighing-types")}
         >
-          ⚖️ Jenis Timbangan
+          Jenis Timbangan
         </button>
         <button
           hidden={!isAdmin}
@@ -776,7 +776,7 @@ export default function AdminPanel({ userRole = [] }) {
           className={`navbar__tab ${activeSubTab === "scales" ? "navbar__tab--active" : ""}`}
           onClick={() => setActiveSubTab("scales")}
         >
-          🔌 Alat Timbangan
+          Alat Timbangan
         </button>
         <button
           hidden={!isAdmin}
@@ -784,7 +784,7 @@ export default function AdminPanel({ userRole = [] }) {
           className={`navbar__tab ${activeSubTab === "profile" ? "navbar__tab--active" : ""}`}
           onClick={() => setActiveSubTab("profile")}
         >
-          🏢 Profil Perusahaan
+          Profil Perusahaan
         </button>
         <button
           hidden={!isAdmin}
@@ -792,7 +792,7 @@ export default function AdminPanel({ userRole = [] }) {
           className={`navbar__tab ${activeSubTab === "price-list" ? "navbar__tab--active" : ""}`}
           onClick={() => setActiveSubTab("price-list")}
         >
-          💰 Master Harga
+          Master Harga
         </button>
         <button
           hidden={!isAdmin}
@@ -800,7 +800,7 @@ export default function AdminPanel({ userRole = [] }) {
           className={`navbar__tab ${activeSubTab === "database" ? "navbar__tab--active" : ""}`}
           onClick={() => setActiveSubTab("database")}
         >
-          ⚙️ Konfigurasi Database
+          Konfigurasi Database
         </button>
       </div>
 
@@ -815,7 +815,7 @@ export default function AdminPanel({ userRole = [] }) {
         <div className="admin-split">
           {/* Form Create/Edit User */}
           <form onSubmit={handleUserSubmit} className="weighing-form admin-card">
-            <h3>{userForm.id ? "✏️ Edit User" : "➕ Tambah User Baru"}</h3>
+            <h3>{userForm.id ? "Edit User" : "Tambah User Baru"}</h3>
             
             <label>
               Username
@@ -1012,7 +1012,7 @@ export default function AdminPanel({ userRole = [] }) {
         <div className="admin-split">
           {/* Form */}
           <form onSubmit={handleWarehouseSubmit} className="weighing-form admin-card">
-            <h3>{warehouseForm.id ? "✏️ Edit Gudang" : "➕ Tambah Gudang baru"}</h3>
+            <h3>{warehouseForm.id ? "Edit Gudang" : "Tambah Gudang baru"}</h3>
             <label>
               Nama Gudang
               <input
@@ -1087,7 +1087,7 @@ export default function AdminPanel({ userRole = [] }) {
         <div className="admin-split">
           {/* Form */}
           <form onSubmit={handleDestinationSubmit} className="weighing-form admin-card">
-            <h3>{destinationForm.id ? "✏️ Edit Tujuan" : "➕ Tambah Tujuan Baru"}</h3>
+            <h3>{destinationForm.id ? "Edit Tujuan" : "Tambah Tujuan Baru"}</h3>
             <label>
               Nama Lokasi Tujuan
               <input
@@ -1151,7 +1151,7 @@ export default function AdminPanel({ userRole = [] }) {
         <div className="admin-split">
           {/* Form */}
           <form onSubmit={handleCargoSubmit} className="weighing-form admin-card">
-            <h3>{cargoForm.id ? "✏️ Edit Muatan" : "➕ Tambah Muatan Baru"}</h3>
+            <h3>{cargoForm.id ? "Edit Muatan" : "Tambah Muatan Baru"}</h3>
             <label>
               Nama Jenis Muatan
               <input
@@ -1229,9 +1229,6 @@ export default function AdminPanel({ userRole = [] }) {
           gap: "0.75rem",
           animation: "slideInRight 0.3s ease",
         }}>
-          <span style={{ fontSize: "1.3rem", lineHeight: 1 }}>
-            {toast.type === "error" ? "❌" : toast.type === "warning" ? "⚠️" : toast.type === "success" ? "✅" : "ℹ️"}
-          </span>
           <div style={{ flex: 1 }}>
             <p style={{
               margin: 0,
@@ -1252,7 +1249,7 @@ export default function AdminPanel({ userRole = [] }) {
         <div className="admin-split">
           {/* Form */}
           <form onSubmit={handleUnitSubmit} className="weighing-form admin-card">
-            <h3>{unitForm.id ? "✏️ Edit Unit" : "➕ Tambah Unit Kendaraan"}</h3>
+            <h3>{unitForm.id ? "Edit Unit" : "Tambah Unit Kendaraan"}</h3>
             <label>
               Nama Unit
               <input value={unitForm.name} onChange={e => setUnitForm({ ...unitForm, name: e.target.value })} required placeholder="misal: Fuso, Tronton" />
@@ -1307,9 +1304,9 @@ export default function AdminPanel({ userRole = [] }) {
         <div className="admin-split">
           {/* Form */}
           <form onSubmit={handleCustomerSubmit} className="weighing-form admin-card">
-            <h3>{customerForm.id ? "✏️ Edit Customer/Supplier" : "➕ Tambah Customer/Supplier"}</h3>
+            <h3>{customerForm.id ? "Edit Customer/Supplier" : "Tambah Customer/Supplier"}</h3>
             <p style={{ fontSize: "0.82rem", color: "#64748b", marginBottom: "1rem", lineHeight: 1.5, background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "8px", padding: "0.6rem 0.8rem" }}>
-              💡 Data yang diisi di sini akan muncul sebagai pilihan <strong>dropdown</strong> di halaman <strong>Penimbangan</strong>, lengkap dengan alamat yang terisi otomatis.
+              Data yang diisi di sini akan muncul sebagai pilihan <strong>dropdown</strong> di halaman <strong>Penimbangan</strong>, lengkap dengan alamat yang terisi otomatis.
             </p>
             <label>
               Nama PT / Customer <span style={{ color: "red" }}>*</span>
@@ -1394,7 +1391,7 @@ export default function AdminPanel({ userRole = [] }) {
         <div className="admin-split">
           {/* Form */}
           <form onSubmit={handleWeighingTypeSubmit} className="weighing-form admin-card">
-            <h3>{weighingTypeForm.id ? "✏️ Edit Jenis Timbangan" : "➕ Tambah Jenis Timbangan"}</h3>
+            <h3>{weighingTypeForm.id ? "Edit Jenis Timbangan" : "Tambah Jenis Timbangan"}</h3>
             <label>
               Nama Jenis Timbangan
               <input value={weighingTypeForm.name} onChange={e => setWeighingTypeForm({ ...weighingTypeForm, name: e.target.value })} required placeholder="misal: Kelapa Sawit, Pupuk" />
@@ -1414,7 +1411,7 @@ export default function AdminPanel({ userRole = [] }) {
             </label>
 
             <div style={{ background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "8px", padding: "1rem", marginTop: "0.5rem" }}>
-              <p style={{ fontWeight: 600, marginBottom: "0.6rem", fontSize: "0.88rem", color: "#1e40af" }}>🔒 Field Wajib Diisi Operator</p>
+              <p style={{ fontWeight: 600, marginBottom: "0.6rem", fontSize: "0.88rem", color: "#1e40af" }}>Field Wajib Diisi Operator</p>
               {[
                 ["require_driver", "Nama Driver"],
                 ["require_destination", "Tujuan"],
@@ -1435,7 +1432,7 @@ export default function AdminPanel({ userRole = [] }) {
             </label>
 
             <div style={{ display: "flex", gap: "0.5rem", marginTop: "1rem" }}>
-              <button type="submit" className="btn-primary" style={{ flex: 1 }}>💾 Simpan</button>
+              <button type="submit" className="btn-primary" style={{ flex: 1 }}>Simpan</button>
               {weighingTypeForm.id && (
                 <button type="button" className="btn-secondary" onClick={() => setWeighingTypeForm({ id: null, name: "", description: "", deduction_percent: 0, require_driver: true, require_destination: true, require_cargo: true, require_customer: false, require_unit: false, max_weight_kg: 0, is_active: true })}>Batal</button>
               )}
@@ -1489,7 +1486,7 @@ export default function AdminPanel({ userRole = [] }) {
                           color: wt.is_active ? "#166534" : "#64748b",
                           padding: "2px 10px", borderRadius: "99px", fontSize: "0.78rem", fontWeight: 700
                         }}>
-                          {wt.is_active ? "✓ Aktif" : "Nonaktif"}
+                          {wt.is_active ? "Aktif" : "Nonaktif"}
                         </span>
                       </td>
                       <td>
@@ -1512,7 +1509,7 @@ export default function AdminPanel({ userRole = [] }) {
         <div className="admin-split">
           {/* Form */}
           <form onSubmit={handleScaleSubmit} className="weighing-form admin-card">
-            <h3>{scaleForm.id ? "✏️ Edit Alat Timbangan" : "➕ Tambah Alat Timbangan"}</h3>
+            <h3>{scaleForm.id ? "Edit Alat Timbangan" : "Tambah Alat Timbangan"}</h3>
             <label>
               Nama Alat Timbangan
               <input value={scaleForm.name} onChange={e => setScaleForm({ ...scaleForm, name: e.target.value })} required placeholder="misal: Jembatan Timbang 01" />
@@ -1566,7 +1563,7 @@ export default function AdminPanel({ userRole = [] }) {
             </label>
 
             <div style={{ display: "flex", gap: "0.5rem", marginTop: "1rem" }}>
-              <button type="submit" className="btn-primary" style={{ flex: 1 }}>💾 Simpan</button>
+              <button type="submit" className="btn-primary" style={{ flex: 1 }}>Simpan</button>
               {scaleForm.id && (
                 <button type="button" className="btn-secondary" onClick={() => setScaleForm({ id: null, name: "", indicator_type: "CAS", baud_rate: 9600, data_bits: 8, stop_bits: 1, parity: "none", description: "", is_active: true })}>Batal</button>
               )}
@@ -1613,7 +1610,7 @@ export default function AdminPanel({ userRole = [] }) {
                           color: sc.is_active ? "#166534" : "#64748b",
                           padding: "2px 10px", borderRadius: "99px", fontSize: "0.78rem", fontWeight: 700
                         }}>
-                          {sc.is_active ? "✓ Aktif" : "Nonaktif"}
+                          {sc.is_active ? "Aktif" : "Nonaktif"}
                         </span>
                       </td>
                       <td>
@@ -1634,7 +1631,7 @@ export default function AdminPanel({ userRole = [] }) {
       {/* SECTION KONFIGURASI DATABASE */}
       {isAdmin && !loading && activeSubTab === "database" && (
         <div className="admin-card admin-card--narrow">
-          <h3>⚙️ Konfigurasi Database Utama</h3>
+          <h3>Konfigurasi Database Utama</h3>
           
           <form onSubmit={handleDatabaseSubmit} className="weighing-form">
             <label>
@@ -1729,7 +1726,7 @@ export default function AdminPanel({ userRole = [] }) {
 
             <div style={{ marginTop: "1.5rem" }}>
               <button type="submit" className="btn-primary" style={{ width: "100%", height: "46px" }}>
-                💾 Tes Koneksi & Simpan Konfigurasi
+                Tes Koneksi & Simpan Konfigurasi
               </button>
             </div>
           </form>
@@ -1741,9 +1738,9 @@ export default function AdminPanel({ userRole = [] }) {
         <div className="admin-split">
           {/* Form Create / Edit */}
           <form onSubmit={handleProfileSubmit} className="weighing-form admin-card">
-            <h3>{profileForm.id ? "✏️ Edit Profil Perusahaan" : "➕ Tambah Profil Perusahaan"}</h3>
+            <h3>{profileForm.id ? "Edit Profil Perusahaan" : "Tambah Profil Perusahaan"}</h3>
             <p style={{ fontSize: "0.82rem", color: "#64748b", marginBottom: "1rem", lineHeight: 1.5, background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "8px", padding: "0.6rem 0.8rem" }}>
-              💡 Data profil PT ini akan muncul sebagai pilihan <strong>dropdown Nama PT</strong> di form timbang, dan alamatnya otomatis terisi pada transaksi serta kop kwitansi.
+              Data profil PT ini akan muncul sebagai pilihan <strong>dropdown Nama PT</strong> di form timbang, dan alamatnya otomatis terisi pada transaksi serta kop kwitansi.
             </p>
 
             <label>
@@ -1906,7 +1903,7 @@ export default function AdminPanel({ userRole = [] }) {
           <div className="admin-split">
             {/* Form Master Harga */}
             <form onSubmit={handlePriceListSubmit} className="weighing-form admin-card">
-              <h3>{priceListForm.id ? "✏️ Edit Master Harga" : "➕ Tambah Master Harga"}</h3>
+              <h3>{priceListForm.id ? "Edit Master Harga" : "Tambah Master Harga"}</h3>
               <p style={{ fontSize: "0.85rem", color: "#64748b", marginTop: "-0.5rem", marginBottom: "1rem" }}>
                 Harga per kg berdasarkan jenis muatan dan tanggal mulai berlaku efektif.
               </p>
@@ -1926,7 +1923,7 @@ export default function AdminPanel({ userRole = [] }) {
                   </select>
                 ) : (
                   <p style={{ margin: "0.25rem 0 0 0", fontSize: "0.84rem", color: "#ef4444", fontStyle: "italic" }}>
-                    ⚠️ Belum ada jenis muatan. Tambahkan terlebih dahulu di bagian <strong>Kelola Muatan</strong>.
+                    Belum ada jenis muatan. Tambahkan terlebih dahulu di bagian <strong>Kelola Muatan</strong>.
                   </p>
                 )}
               </label>
@@ -2028,7 +2025,7 @@ export default function AdminPanel({ userRole = [] }) {
                               </span>
                             ) : isActive ? (
                               <span style={{ background: "#dcfce7", color: "#166534", padding: "0.25rem 0.6rem", borderRadius: "9999px", fontSize: "0.75rem", fontWeight: "600" }}>
-                                ✓ Aktif
+                                Aktif
                               </span>
                             ) : (
                               <span style={{ background: "#f1f5f9", color: "#64748b", padding: "0.25rem 0.6rem", borderRadius: "9999px", fontSize: "0.75rem" }}>

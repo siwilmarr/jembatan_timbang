@@ -89,13 +89,13 @@ export default function WarehouseReport({ transactions, warehouses, selectedWare
       )}
       <section className="history-dashboard__table-container">
         <div className="cash-entries__header">
-          <h3>🏭 Rekap per Gudang</h3>
+          <h3>Rekap per Gudang</h3>
           <div className="report-actions">
             <button type="button" className="btn-export" disabled={cashState === "loading" || stockState === "loading"} onClick={() => exportWarehouseToExcel(report)}>
-              📁 Excel
+              Excel
             </button>
             <button type="button" className="btn-export-pdf" disabled={cashState === "loading" || stockState === "loading"} onClick={() => exportWarehouseToPdf(report)}>
-              📕 PDF
+              PDF
             </button>
           </div>
         </div>
@@ -133,7 +133,7 @@ export default function WarehouseReport({ transactions, warehouses, selectedWare
 
       <section className="history-dashboard__table-container">
         <div className="cash-entries__header">
-          <h3>📥 Barang Masuk &amp; Keluar per Gudang</h3>
+          <h3>Barang Masuk &amp; Keluar per Gudang</h3>
         </div>
         <table className="history-table">
           <thead>
@@ -173,7 +173,7 @@ export default function WarehouseReport({ transactions, warehouses, selectedWare
 
       <section className="history-dashboard__table-container">
         <div className="cash-entries__header">
-          <h3>📦 Rincian Muatan per Gudang</h3>
+          <h3>Rincian Muatan per Gudang</h3>
         </div>
         <table className="history-table">
           <thead>

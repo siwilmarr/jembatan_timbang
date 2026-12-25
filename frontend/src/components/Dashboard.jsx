@@ -10,6 +10,7 @@ import SyncStatus from "./SyncStatus";
 import SettingsPanel, { loadSerialConfig } from "./Settingspanel";
 import DebugPanel from "./DebugPanel";
 import { formatKg } from "../utils/format";
+import { loadUiPrefs, onUiPrefsChange } from "../utils/uiPrefs";
 
 // Alat timbang pilihan terakhir, supaya tidak hilang saat halaman dimuat ulang.
 const SELECTED_SCALE_KEY = "jembatan_timbang_alat_dipilih";
@@ -40,6 +41,8 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
     clearDebugLog,
   } = useSerial();
 
+  const [uiPrefs, setUiPrefs] = useState(loadUiPrefs);
+  useEffect(() => onUiPrefsChange(() => setUiPrefs(loadUiPrefs())), []);
   const [pendingCount, setPendingCount] = useState(0);
   const [rejected, setRejected] = useState([]);
   const [serialConfig, setSerialConfig] = useState(loadSerialConfig());
@@ -228,11 +231,11 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
     <>
       <div id="dashboard-root" className="dashboard dashboard--compact">
         <div className="dashboard__toolbar">
-          <h1>Jembatan Timbang</h1>
+          <h1>Penimbangan</h1>
         {APP_MODE !== "demo" && (
           <div className="scale-bar">
             <span className="scale-bar__label">
-              🔌 {isAdmin ? "Alat Timbangan:" : "Timbangan Operator:"}
+              {isAdmin ? "Alat Timbangan:" : "Timbangan Operator:"}
             </span>
             {isAdmin ? (
               <select
@@ -264,30 +267,24 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
               <span className="scale-bar__error" role="status">Gagal memuat, memakai data tersimpan</span>
             )}
             {effectiveScale && (
-              <span style={{
-                background: effectiveScale.indicator_type === "CAS" ? "#eff6ff" : "#fef3c7",
-                color: effectiveScale.indicator_type === "CAS" ? "#1e40af" : "#d97706",
-                padding: "3px 10px",
-                borderRadius: "99px",
-                fontSize: "0.78rem",
-                fontWeight: 700,
-              }}>
-                {effectiveScale.baud_rate} baud · {effectiveScale.data_bits}{(effectiveScale.parity?.[0] || "n").toUpperCase()}{effectiveScale.stop_bits} · parity={effectiveScale.parity}
+              <span className="scale-bar__serial">
+                {effectiveScale.baud_rate} baud, {effectiveScale.data_bits}{(effectiveScale.parity?.[0] || "n").toUpperCase()}{effectiveScale.stop_bits}
               </span>
             )}
           </div>
         )}
 
-        {isAdmin && (
+        {isAdmin && uiPrefs.technical && (
           <SettingsPanel
+            masterScale={effectiveScale}
             config={serialConfig}
             onChange={setSerialConfig}
             isConnected={isConnected}
-            onTestConnection={() => testConnection(serialConfig)}
+            onTestConnection={() => testConnection(effectiveSerialConfig)}
           />
         )}
 
-        {userRole?.includes("Admin") && (
+        {isAdmin && uiPrefs.technical && (
           <DebugPanel
             isTestingMode={isTestingMode}
             onToggleTestingMode={setIsTestingMode}
@@ -350,6 +347,7 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
           operatorUsername={operatorUsername}
           userWarehouse={userWarehouse}
           selectedPendingTransaction={selectedPendingTransaction}
+          scalePanelFirst={uiPrefs.panel === "atas"}
           scalePanel={(
             <section className="dashboard__scale-panel">
               <div className="scale-panel__connection">
@@ -369,7 +367,7 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
                       disabled={!isTestingMode && APP_MODE !== "demo" && !effectiveScale}
                       title={!effectiveScale ? "Admin perlu menetapkan alat timbang untuk akun ini" : ""}
                     >
-                      🔌 Hubungkan Timbangan
+                      Hubungkan Timbangan
                     </button>
                     {!isTestingMode && (isAdmin || APP_MODE !== "demo") && (
                       <button type="button"
@@ -378,7 +376,7 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
                         title="Pilih port baru secara manual"
                         disabled={APP_MODE !== "demo" && !effectiveScale}
                       >
-                        🔍 Pilih Port Baru
+                        Pilih Port Baru
                       </button>
                     )}
                   </>
@@ -391,14 +389,14 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
                         onClick={() => connect(effectiveSerialConfig, true)}
                         title="Sambungkan ulang ke port lain"
                       >
-                        🔄 Ganti Port / Reconnect
+                        Ganti Port / Reconnect
                       </button>
                     )}
                   </>
                 )}
                 <div className="scale-panel__status">
                   <span className={`badge ${isStable ? "badge--success" : "badge--warning"}`}>
-                    {isStable ? "● Stabil" : "○ Mengukur..."}
+                    {isStable ? "Stabil" : "Mengukur..."}
                   </span>
                   {APP_MODE === "demo" && <span className="badge badge--danger">Mode Demo</span>}
                   <span className={`badge ${isOnline ? "badge--success" : "badge--danger"}`}>
@@ -446,7 +444,7 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
 
               <div className="scale-panel__actions">
                 <button type="button" className="btn-lock" disabled={!isStable} onClick={handleLock}>
-                  🔒 Kunci Berat
+                  Kunci Berat
                 </button>
                 <button type="button" className="btn-secondary" disabled={!isConnected || !isStable} onClick={zero} title="Reset titik nol (mis. platform belum benar-benar kosong)">
                   Zero
@@ -482,14 +480,14 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
                 className="btn-print-ticket"
                 onClick={() => window.printTransaction?.(lastSaved)}
               >
-                🖨️ Cetak Tiket Timbang
+                Cetak Tiket Timbang
               </button>
               <button
                 type="button"
                 className="btn-print-kwitansi"
                 onClick={() => window.printKwitansi?.(lastSaved)}
               >
-                🧾 Cetak Kuitansi
+                Cetak Kuitansi
               </button>
             </>
           )}

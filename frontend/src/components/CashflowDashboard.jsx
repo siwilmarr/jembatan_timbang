@@ -137,7 +137,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
   const customerSummary = (() => {
     const map = {};
     for (const tx of transactions) {
-      const key = tx.customer_supplier?.trim() || "— Tanpa Customer —";
+      const key = tx.customer_supplier?.trim() || "(Tanpa Customer)";
       if (!map[key]) map[key] = { customer: key, count: 0, netto: 0, pendapatan: 0 };
       map[key].count += 1;
       map[key].netto += parseFloat(tx.berat_bersih_kg || 0);
@@ -150,7 +150,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
   const muatanSummary = (() => {
     const map = {};
     for (const tx of transactions) {
-      const key = tx.jenis_muatan?.trim() || "— Tanpa Muatan —";
+      const key = tx.jenis_muatan?.trim() || "(Tanpa Muatan)";
       if (!map[key]) map[key] = { muatan: key, count: 0, netto: 0, pendapatan: 0 };
       map[key].count += 1;
       map[key].netto += parseFloat(tx.berat_bersih_kg || 0);
@@ -197,7 +197,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
     <div className="history-dashboard history-dashboard--compact">
       {/* Header */}
       <header className="history-dashboard__header">
-        <h2>💰 Cashflow</h2>
+        <h2>Cashflow</h2>
         <p>Pendapatan timbang ditambah kas masuk dan keluar</p>
       </header>
 
@@ -228,7 +228,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
           onClick={loadData}
           style={{ alignSelf: "flex-end", height: "36px" }}
         >
-          🔄 Muat Ulang
+          Muat Ulang
         </button>
         <button
           type="button"
@@ -236,7 +236,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
           style={{ alignSelf: "flex-end", height: "36px", background: "linear-gradient(135deg,#16a34a,#15803d)", color: "#fff", border: "none" }}
           onClick={() => exportCashflowToExcel({ dailySummary, customerSummary, muatanSummary, grandTotal, cashEntries, warehouseSummary, startDate, endDate })}
         >
-          📁 Ekspor Excel
+          Ekspor Excel
         </button>
         <button
           type="button"
@@ -244,7 +244,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
           style={{ alignSelf: "flex-end", height: "36px", background: "linear-gradient(135deg,#dc2626,#b91c1c)", color: "#fff", border: "none" }}
           onClick={() => exportCashflowToPdf({ dailySummary, customerSummary, muatanSummary, grandTotal, cashEntries, warehouseSummary, startDate, endDate })}
         >
-          📕 Ekspor PDF
+          Ekspor PDF
         </button>
       </section>
 
@@ -264,33 +264,33 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
         </div>
         <div className="stat-card">
           <span className="stat-card__title">Kas Masuk Lain</span>
-          <span className="stat-card__value">{cashUnavailable ? "—" : fmt(cashIn)}</span>
+          <span className="stat-card__value">{cashUnavailable ? "-" : fmt(cashIn)}</span>
         </div>
         <div className="stat-card">
           <span className="stat-card__title">Pengeluaran</span>
-          <span className="stat-card__value" style={{ color: "#dc2626" }}>{cashUnavailable ? "—" : fmt(cashOut)}</span>
+          <span className="stat-card__value" style={{ color: "#dc2626" }}>{cashUnavailable ? "-" : fmt(cashOut)}</span>
         </div>
         <div className="stat-card">
           <span className="stat-card__title">Saldo Periode</span>
           <span className="stat-card__value" style={{ color: balance < 0 ? "#dc2626" : "#16a34a" }}>
-            {cashUnavailable ? "—" : fmt(balance)}
+            {cashUnavailable ? "-" : fmt(balance)}
           </span>
         </div>
         {selectedWarehouse && (
           <>
             <div className="stat-card">
               <span className="stat-card__title">Transfer Masuk</span>
-              <span className="stat-card__value">{cashUnavailable ? "—" : fmt(transferIn)}</span>
+              <span className="stat-card__value">{cashUnavailable ? "-" : fmt(transferIn)}</span>
             </div>
             <div className="stat-card">
               <span className="stat-card__title">Transfer Keluar</span>
-              <span className="stat-card__value">{cashUnavailable ? "—" : fmt(transferOut)}</span>
+              <span className="stat-card__value">{cashUnavailable ? "-" : fmt(transferOut)}</span>
             </div>
           </>
         )}
         {grandTotal.tanpaharga > 0 && (
           <div className="stat-card" style={{ background: "#fff7ed", borderColor: "#fdba74" }}>
-            <span className="stat-card__title">⚠️ Belum Ada Harga</span>
+            <span className="stat-card__title">Belum Ada Harga</span>
             <span className="stat-card__value" style={{ color: "#c2410c" }}>{grandTotal.tanpaharga} transaksi</span>
           </div>
         )}
@@ -299,7 +299,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
       {!loading && !cashUnavailable && warehouseSummary.length > 0 && (
         <section className="history-dashboard__table-container">
           <div className="cash-entries__header">
-            <h3>🏭 Saldo per Gudang</h3>
+            <h3>Saldo per Gudang</h3>
           </div>
           <table className="history-table">
             <thead>
@@ -344,7 +344,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
       {!loading && dailySummary.length > 0 && (
         <section className="history-dashboard__table-container" style={{ marginTop: "1.5rem" }}>
           <h3 style={{ padding: "1rem 1.5rem 0.5rem", margin: 0, fontSize: "1rem", fontWeight: 700, color: "#1e293b" }}>
-            📊 Grafik Pendapatan Per Hari
+            Grafik Pendapatan Per Hari
           </h3>
           <div style={{ padding: "0.4rem 0.7rem", overflowX: "auto" }}>
             {/* Label sumbu Y (opsional petunjuk) */}
@@ -416,7 +416,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
       {/* Tabel Harian */}
       <section className="history-dashboard__table-container">
         <h3 style={{ padding: "1rem 1.5rem 0.5rem", margin: 0, fontSize: "1rem", fontWeight: 700, color: "#1e293b" }}>
-          📅 Rincian Pendapatan Per Hari
+          Rincian Pendapatan Per Hari
         </h3>
         {loading ? (
           <p style={{ padding: "2rem", textAlign: "center", color: "#64748b" }}>Memuat data...</p>
@@ -473,7 +473,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
       {/* Tabel Breakdown per Customer/Supplier */}
       <section className="history-dashboard__table-container" style={{ marginTop: "1.5rem" }}>
         <h3 style={{ padding: "1rem 1.5rem 0.5rem", margin: 0, fontSize: "1rem", fontWeight: 700, color: "#1e293b" }}>
-          🤝 Pendapatan per Customer / Supplier
+          Pendapatan per Customer / Supplier
         </h3>
         {loading ? (
           <p style={{ padding: "2rem", textAlign: "center", color: "#64748b" }}>Memuat data...</p>
@@ -528,7 +528,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
       {/* Tabel Breakdown per Jenis Muatan */}
       <section className="history-dashboard__table-container" style={{ marginTop: "1.5rem" }}>
         <h3 style={{ padding: "1rem 1.5rem 0.5rem", margin: 0, fontSize: "1rem", fontWeight: 700, color: "#1e293b" }}>
-          📦 Pendapatan per Jenis Muatan
+          Pendapatan per Jenis Muatan
         </h3>
         {loading ? (
           <p style={{ padding: "2rem", textAlign: "center", color: "#64748b" }}>Memuat data...</p>

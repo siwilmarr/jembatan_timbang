@@ -161,7 +161,7 @@ export default function PrintKwitansi({ transaction, siteProfile }) {
                   </span>
                 ) : (
                   <span>
-                    Jasa penimbangan kendaraan {nomor_polisi} — {STOCK_LABELS[stockDirection(transaction)] || (jenis_timbang === "gross" ? "Timbang 1" : "Timbang 2")}
+                    Jasa penimbangan kendaraan {nomor_polisi}, {STOCK_LABELS[stockDirection(transaction)] || (jenis_timbang === "gross" ? "Timbang 1" : "Timbang 2")}
                   </span>
                 )}
               </td>

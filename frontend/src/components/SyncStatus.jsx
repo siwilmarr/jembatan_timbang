@@ -6,7 +6,6 @@ export default function SyncStatus({ pendingCount }) {
 
   return (
     <div className={`sync-status sync-status--${statusType}`}>
-      <span className="sync-status__icon">☁</span>
       <span>{label}</span>
     </div>
   );

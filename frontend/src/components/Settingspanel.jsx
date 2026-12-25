@@ -37,7 +37,7 @@ function saveSerialConfig(config) {
  * `config` & `onChange` dikontrol dari Dashboard.jsx (controlled component),
  * supaya Dashboard bisa langsung pakai `config` saat memanggil connect().
  */
-export default function SettingsPanel({ config, onChange, isConnected, onTestConnection }) {
+export default function SettingsPanel({ config, onChange, isConnected, onTestConnection, masterScale }) {
     const [open, setOpen] = useState(false);
     const [testing, setTesting] = useState(false);
     const [testResult, setTestResult] = useState(null);
@@ -78,62 +78,70 @@ export default function SettingsPanel({ config, onChange, isConnected, onTestCon
                 className="settings-panel__toggle"
                 onClick={() => setOpen((v) => !v)}
             >
-                Konfigurasi & Kalibrasi
+                Port serial
             </button>
 
             {open && (
                 <div className="settings-panel__body">
-                    <label>
-                        Baud Rate
-                        <select
-                            value={config.baudRate}
-                            onChange={handleField("baudRate")}
-                            disabled={isConnected}
-                        >
-                            {[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200].map((rate) => (
-                                <option key={rate} value={rate}>
-                                    {rate}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
+                    {masterScale ? (
+                        <p className="settings-panel__hint">
+                            Mengikuti data alat {masterScale.name}: {masterScale.baud_rate} baud, data bits {masterScale.data_bits}, stop bits {masterScale.stop_bits}, parity {masterScale.parity}. Ubah di Panel Admin, menu Alat Timbangan.
+                        </p>
+                    ) : (
+                        <>
+                        <label>
+                            Baud Rate
+                            <select
+                                value={config.baudRate}
+                                onChange={handleField("baudRate")}
+                                disabled={isConnected}
+                            >
+                                {[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200].map((rate) => (
+                                    <option key={rate} value={rate}>
+                                        {rate}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
 
-                    <label>
-                        Data Bits
-                        <select
-                            value={config.dataBits}
-                            onChange={handleField("dataBits")}
-                            disabled={isConnected}
-                        >
-                            <option value={7}>7</option>
-                            <option value={8}>8</option>
-                        </select>
-                    </label>
+                        <label>
+                            Data Bits
+                            <select
+                                value={config.dataBits}
+                                onChange={handleField("dataBits")}
+                                disabled={isConnected}
+                            >
+                                <option value={7}>7</option>
+                                <option value={8}>8</option>
+                            </select>
+                        </label>
 
-                    <label>
-                        Stop Bits
-                        <select
-                            value={config.stopBits}
-                            onChange={handleField("stopBits")}
-                            disabled={isConnected}
-                        >
-                            <option value={1}>1</option>
-                            <option value={2}>2</option>
-                        </select>
-                    </label>
+                        <label>
+                            Stop Bits
+                            <select
+                                value={config.stopBits}
+                                onChange={handleField("stopBits")}
+                                disabled={isConnected}
+                            >
+                                <option value={1}>1</option>
+                                <option value={2}>2</option>
+                            </select>
+                        </label>
 
-                    <label>
-                        Parity
-                        <select
-                            value={config.parity}
-                            onChange={handleField("parity")}
-                            disabled={isConnected}
-                        >
-                            <option value="none">None</option>
-                            <option value="even">Even</option>
-                            <option value="odd">Odd</option>
-                        </select>
-                    </label>
+                        <label>
+                            Parity
+                            <select
+                                value={config.parity}
+                                onChange={handleField("parity")}
+                                disabled={isConnected}
+                            >
+                                <option value="none">None</option>
+                                <option value="even">Even</option>
+                                <option value="odd">Odd</option>
+                            </select>
+                        </label>
+                        </>
+                    )}
 
                     <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap", marginTop: "0.75rem" }}>
                         <button

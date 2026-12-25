@@ -62,7 +62,7 @@ function parseNumberFromDots(val) {
   return isNaN(num) ? 0 : num;
 }
 
-export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, userWarehouse, selectedPendingTransaction, scalePanel }) {
+export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, userWarehouse, selectedPendingTransaction, scalePanel, scalePanelFirst }) {
   // Gudang tujuan awal = gudang milik pengguna (tetap bisa diganti).
   const defaultTujuan = userWarehouse?.name || "";
   const [form, setForm] = useState({
@@ -529,9 +529,6 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
           gap: "0.75rem",
           animation: "slideInRight 0.3s ease",
         }}>
-          <span style={{ fontSize: "1.3rem", lineHeight: 1 }}>
-            {toast.type === "error" ? "❌" : "⚠️"}
-          </span>
           <div style={{ flex: 1 }}>
             <p style={{
               margin: 0,
@@ -561,6 +558,8 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
         )}
 
         {/* Grid 2 Kartu Bersebelahan */}
+        {scalePanelFirst && scalePanel}
+
         <div className="weighing-form__grid-sections">
           {/* KARTU KIRI: Data Timbangan & Muatan */}
           <div className="weighing-form__section-card">
@@ -574,7 +573,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
                 <span>Jenis Timbangan</span>
                 {wtConfig && Number(wtConfig.deduction_percent) > 0 && (
                   <span className="weighing-form__badge weighing-form__badge--warning">
-                    🍂 Potongan: {wtConfig.deduction_percent}%
+                    Potongan: {wtConfig.deduction_percent}%
                   </span>
                 )}
               </div>
@@ -622,7 +621,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
                     const isCustom = form.harga_per_kg && parseNumberFromDots(form.harga_per_kg) !== Number(activeMasterPrice.price_per_kg);
                     return (
                       <span className={`weighing-form__badge ${isCustom ? "weighing-form__badge--custom" : "weighing-form__badge--success"}`}>
-                        {isCustom ? "✏️ Manual" : `✓ Master: ${formatRupiah(activeMasterPrice.price_per_kg)}`}
+                        {isCustom ? "Manual" : `Master: ${formatRupiah(activeMasterPrice.price_per_kg)}`}
                       </span>
                     );
                   } else if (form.jenis_muatan) {
@@ -698,7 +697,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
                   borderRadius: "6px",
                   padding: "0.25rem 0.5rem",
                 }}>
-                  ✅ Timbang 1 ditemukan. Simpan untuk menyelesaikan Timbang 2.
+                  Timbang 1 ditemukan. Simpan untuk menyelesaikan Timbang 2.
                 </span>
               )}
             </div>
@@ -770,12 +769,12 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
           </div>
         </div>
 
-        {scalePanel}
+        {!scalePanelFirst && scalePanel}
 
         {/* Info Siklus Aktif */}
         {activeCycle && (
           <span className="weighing-form__info-msg" style={{ display: "block", fontSize: "0.82rem", padding: "0.45rem 0.8rem", borderRadius: "8px", margin: 0 }}>
-            ℹ️ Timbang 2 untuk kendaraan ini. Timbang 1: <strong>{formatKg(activeCycle.berat_kg)}</strong> pada {new Date(activeCycle.created_at_local).toLocaleString("id-ID")}.
+            Timbang 2 untuk kendaraan ini. Timbang 1: <strong>{formatKg(activeCycle.berat_kg)}</strong> pada {new Date(activeCycle.created_at_local).toLocaleString("id-ID")}.
           </span>
         )}
 
@@ -799,7 +798,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
               {formatKg(estimatedNetto)}
             </div>
             {parseNumberFromDots(form.harga_per_kg) > 0 && (
-              <div><strong>💵 Estimasi Total:</strong> {formatRupiah(Math.round(estimatedNetto * parseNumberFromDots(form.harga_per_kg)))}</div>
+              <div><strong>Estimasi Total:</strong> {formatRupiah(Math.round(estimatedNetto * parseNumberFromDots(form.harga_per_kg)))}</div>
             )}
           </div>
         )}
@@ -811,7 +810,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
           </span>
 
           <button type="submit" disabled={!canSave} style={{ fontWeight: 700 }}>
-            {isSubmitting ? "Menyimpan..." : "💾 Simpan Transaksi"}
+            {isSubmitting ? "Menyimpan..." : "Simpan Transaksi"}
           </button>
         </div>
       </form>

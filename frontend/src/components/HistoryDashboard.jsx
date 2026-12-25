@@ -571,21 +571,21 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
           className={`navbar__tab ${activeTabType === "detail" ? "navbar__tab--active" : ""}`}
           onClick={() => setActiveTabType("detail")}
         >
-          📋 Detail Transaksi
+          Detail Transaksi
         </button>
         <button
           type="button"
           className={`navbar__tab ${activeTabType === "summary" ? "navbar__tab--active" : ""}`}
           onClick={() => setActiveTabType("summary")}
         >
-          📊 Ringkasan (Summary)
+          Ringkasan (Summary)
         </button>
         <button
           type="button"
           className={`navbar__tab ${activeTabType === "warehouse" ? "navbar__tab--active" : ""}`}
           onClick={() => setActiveTabType("warehouse")}
         >
-          🏭 Laporan Gudang
+          Laporan Gudang
         </button>
       </div>
 
@@ -642,7 +642,7 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
             onClick={handleResetDataClick}
             style={{ alignSelf: "flex-end", height: "46px" }}
           >
-            <span>⚠️</span>
+            <span></span>
             <span>Reset Data Timbangan</span>
           </button>
         )}
@@ -745,10 +745,10 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
               className="search-input"
             />
             <button type="button" onClick={handleExport} className="btn-export">
-              📁 Ekspor ke Excel
+              Ekspor ke Excel
             </button>
             <button type="button" onClick={handleExportPdf} className="btn-export-pdf">
-              📕 Ekspor ke PDF
+              Ekspor ke PDF
             </button>
           </section>
 
@@ -997,7 +997,7 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
       {showResetModal && (
         <div className="modal-overlay" style={{ zIndex: 1100 }}>
           <div className="modal-content">
-            <h3>⚠️ Reset Data Timbangan</h3>
+            <h3>Reset Data Timbangan</h3>
             <p style={{ color: "#ef4444", fontSize: "0.9rem", margin: "0.5rem 0 1.5rem 0", lineHeight: "1.4" }}>
               Tindakan ini akan menghapus semua data transaksi timbang secara permanen di database lokal (IndexedDB) dan database server untuk kriteria filter di bawah.
             </p>

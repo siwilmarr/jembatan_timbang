@@ -65,7 +65,7 @@ export default function Login({ onLoginSuccess }) {
     <div className="login-container">
       <div className="login-card">
         <div className="login-about">
-          <h2>🚛 Jembatan Timbang</h2>
+          <h2>Jembatan Timbang</h2>
           <p>Aplikasi pencatatan timbangan truk dan muatan untuk pos timbang dan gudang.</p>
           <ul>
             <li>Membaca berat langsung dari alat timbang, lalu menghitung Berat Bersih dari Timbang 1 dan Timbang 2.</li>

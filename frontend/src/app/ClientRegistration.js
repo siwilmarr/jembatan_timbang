@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect } from "react";
+import { applyUiPrefs } from "../utils/uiPrefs";
 
 const SERIAL_CONNECTION_EVENT = "serial-connection-state";
 
 export default function ClientRegistration() {
+  useEffect(() => applyUiPrefs(), []);
+
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
     // Aplikasi desktop sudah memuat asetnya dari disk.

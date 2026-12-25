@@ -162,7 +162,6 @@ export default function PageWrapper({ children, requireAdmin = false }) {
           ☰
         </button>
         <div className="mobile-header__brand">
-          <span style={{ marginRight: "0.4rem" }}>🚛</span>
           <span>Jembatan Timbang</span>
         </div>
         <div className="mobile-header__user-badge">
@@ -180,13 +179,13 @@ export default function PageWrapper({ children, requireAdmin = false }) {
         <aside className={`sidebar ${isSidebarOpen ? "sidebar--open" : ""}`}>
           <div className="sidebar__top">
             <div className="sidebar__brand">
-              <span className="sidebar__logo">🚛</span>
               <span className="sidebar__title">Jembatan Timbang</span>
               {/* Close button inside sidebar on mobile */}
               <button
                 type="button"
                 className="sidebar__close-btn"
                 onClick={() => setIsSidebarOpen(false)}
+                aria-label="Tutup Menu"
               >
                 ✕
               </button>
@@ -201,7 +200,7 @@ export default function PageWrapper({ children, requireAdmin = false }) {
                   setIsSidebarOpen(false);
                 }}
               >
-                ⚖️ Penimbangan
+                Penimbangan
               </button>
               <button
                 type="button"
@@ -211,7 +210,7 @@ export default function PageWrapper({ children, requireAdmin = false }) {
                   setIsSidebarOpen(false);
                 }}
               >
-                📋 Riwayat & Laporan
+                Riwayat & Laporan
               </button>
               {user?.roles?.includes("Admin") && (
                 <button
@@ -222,7 +221,7 @@ export default function PageWrapper({ children, requireAdmin = false }) {
                     setIsSidebarOpen(false);
                   }}
                 >
-                  💰 Cashflow
+                  Cashflow
                 </button>
               )}
               {(user?.roles?.includes("Admin") || user?.roles?.includes("Operator")) && (
@@ -239,7 +238,7 @@ export default function PageWrapper({ children, requireAdmin = false }) {
                     }}
                     style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}
                   >
-                    <span style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>{user?.roles?.includes("Admin") ? "⚙️ Panel Admin" : "📚 Data Operasional"}</span>
+                    <span style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>{user?.roles?.includes("Admin") ? "Panel Admin" : "Data Operasional"}</span>
                     <span className="sidebar__submenu-toggle-icon" style={{
                       fontSize: "0.75rem",
                       transform: isAdminMenuExpanded ? "rotate(180deg)" : "rotate(0deg)",
@@ -255,22 +254,32 @@ export default function PageWrapper({ children, requireAdmin = false }) {
                       paddingLeft: "1.25rem",
                       borderLeft: "2px solid rgba(255, 255, 255, 0.1)"
                     }}>
-                      {user?.roles?.includes("Admin") && <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("users")}>👤 Kelola User</button>}
-                      {user?.roles?.includes("Admin") && <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("warehouses")}>🏭 Kelola Gudang</button>}
-                      {user?.roles?.includes("Admin") && <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("destinations")}>📍 Kelola Tujuan</button>}
-                      <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("cargos")}>📦 Kelola Muatan</button>
-                      <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("units")}>🚛 Kelola Unit</button>
-                      <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("customers")}>🤝 Kelola Customer/Supplier</button>
-                      {user?.roles?.includes("Admin") && <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("weighing-types")}>⚖️ Jenis Timbangan</button>}
-                      {user?.roles?.includes("Admin") && <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("scales")}>🔌 Alat Timbangan</button>}
-                      {user?.roles?.includes("Admin") && <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("profile")}>🏢 Profil Perusahaan</button>}
-                      {user?.roles?.includes("Admin") && <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("price-list")}>💰 Master Harga</button>}
-                      {user?.roles?.includes("Admin") && <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("database")}>⚙️ Konfigurasi Database</button>}
+                      {user?.roles?.includes("Admin") && <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("users")}>Kelola User</button>}
+                      {user?.roles?.includes("Admin") && <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("warehouses")}>Kelola Gudang</button>}
+                      {user?.roles?.includes("Admin") && <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("destinations")}>Kelola Tujuan</button>}
+                      <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("cargos")}>Kelola Muatan</button>
+                      <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("units")}>Kelola Unit</button>
+                      <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("customers")}>Kelola Customer/Supplier</button>
+                      {user?.roles?.includes("Admin") && <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("weighing-types")}>Jenis Timbangan</button>}
+                      {user?.roles?.includes("Admin") && <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("scales")}>Alat Timbangan</button>}
+                      {user?.roles?.includes("Admin") && <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("profile")}>Profil Perusahaan</button>}
+                      {user?.roles?.includes("Admin") && <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("price-list")}>Master Harga</button>}
+                      {user?.roles?.includes("Admin") && <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("database")}>Konfigurasi Database</button>}
                     </div>
 
                   )}
                 </div>
               )}
+              <button
+                type="button"
+                className={`sidebar__link ${pathname === "/tampilan" ? "sidebar__link--active" : ""}`}
+                onClick={() => {
+                  router.push("/tampilan");
+                  setIsSidebarOpen(false);
+                }}
+              >
+                Tampilan
+              </button>
             </nav>
           </div>
 
@@ -283,12 +292,12 @@ export default function PageWrapper({ children, requireAdmin = false }) {
                 <span className="user-profile__name">{user?.username}</span>
                 <span className="user-profile__role">{user?.roles?.join(", ") || "Operator"}</span>
                 {user?.warehouse_name && (
-                  <span className="user-profile__warehouse">🏭 {user?.warehouse_name}</span>
+                  <span className="user-profile__warehouse">{user?.warehouse_name}</span>
                 )}
               </div>
             </div>
             <button type="button" onClick={handleLogout} className="btn-sidebar-logout">
-              🚪 Keluar
+              Keluar
             </button>
           </div>
         </aside>

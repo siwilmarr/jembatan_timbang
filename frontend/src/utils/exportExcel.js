@@ -41,6 +41,8 @@ export function exportTransactionsToExcel(transactions, filename = "riwayat-timb
     "Barang Keluar (kg)": stockKg(tx, "out") ?? "-",
     "Harga / kg (Rp)": tx.harga_per_kg ? Number(tx.harga_per_kg) : "-",
     "Total Bayar (Rp)": tx.total_harga ? Number(tx.total_harga) : "-",
+    "Cara Timbang": tx.tare_from_master ? "1 kali (tara master)" : "2 kali",
+    "Tarif Timbang (Rp)": Number(tx.tarif) || "-",
     "Waktu Lokal": new Date(tx.created_at_local).toLocaleString("id-ID"),
     "Status": tx.sync_status === "synced" ? "Tersinkron" : "Pending",
   }));
@@ -51,6 +53,18 @@ export function exportTransactionsToExcel(transactions, filename = "riwayat-timb
 
   const today = new Date().toISOString().slice(0, 10);
   writeWorkbook(workbook, `${filename}-${today}.xlsx`);
+}
+
+export function exportRecapToExcel({ label, rows, startDate, endDate }) {
+  const sheet = XLSX.utils.aoa_to_sheet([
+    ["Rekap Timbangan", `Periode: ${startDate} s/d ${endDate}`],
+    [],
+    [label, "Truk", "Timbang 1 kali", "Bruto (kg)", "Tara (kg)", "Berat Bersih (kg)", "Tarif Timbang (Rp)"],
+    ...rows.map((r) => [sanitizeCell(r.name), r.count, r.single, r.gross, r.tare, r.netto, r.tarif]),
+  ]);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, sheet, "Rekap");
+  writeWorkbook(workbook, `rekap-timbang-${startDate}_${endDate}.xlsx`);
 }
 
 export function exportCashflowToExcel({ dailySummary, customerSummary, muatanSummary, grandTotal, cashEntries = [], warehouseSummary = [], startDate, endDate }) {

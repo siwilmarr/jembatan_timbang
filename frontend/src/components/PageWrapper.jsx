@@ -6,6 +6,7 @@ import { startAutoSync } from "../services/syncService";
 import { API_BASE_URL } from "../config/env";
 import { db } from "../db/db";
 import PrintReceipt from "./PrintReceipt";
+import { applyPrintPrefs } from "../utils/printPrefs";
 import PrintKwitansi from "./PrintKwitansi";
 
 export default function PageWrapper({ children, requireAdmin = false }) {
@@ -94,6 +95,7 @@ export default function PageWrapper({ children, requireAdmin = false }) {
         document.body.classList.remove("print-mode-kwitansi");
         document.body.classList.add("print-mode-thermal");
       }
+      applyPrintPrefs();
       setTimeout(() => {
         window.print();
       }, 100);
@@ -106,6 +108,7 @@ export default function PageWrapper({ children, requireAdmin = false }) {
         document.body.classList.remove("print-mode-thermal");
         document.body.classList.add("print-mode-kwitansi");
       }
+      applyPrintPrefs();
       setTimeout(() => {
         window.print();
       }, 100);
@@ -259,6 +262,7 @@ export default function PageWrapper({ children, requireAdmin = false }) {
                       {user?.roles?.includes("Admin") && <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("destinations")}>Kelola Tujuan</button>}
                       <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("cargos")}>Kelola Muatan</button>
                       <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("units")}>Kelola Unit</button>
+                      {user?.roles?.includes("Admin") && <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("tare")}>Master Tara</button>}
                       <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("customers")}>Kelola Customer/Supplier</button>
                       {user?.roles?.includes("Admin") && <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("weighing-types")}>Jenis Timbangan</button>}
                       {user?.roles?.includes("Admin") && <button type="button" className="sidebar__submenu-link" onClick={() => handleAdminSubTabClick("scales")}>Alat Timbangan</button>}

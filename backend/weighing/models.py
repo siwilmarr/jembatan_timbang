@@ -47,9 +47,54 @@ class Unit(models.Model):
 
     name = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=True, default="")
+    # Tarif jasa timbang per truk, menurut waktu penimbangan selesai. 0 = tanpa tarif.
+    tarif_siang = models.DecimalField(max_digits=12, decimal_places=2, default=0)  # 06.00-16.00
+    tarif_malam = models.DecimalField(max_digits=12, decimal_places=2, default=0)  # 16.00-06.00
+    tarif_minggu = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    def tarif_at(self, moment):
+        """`moment` memakai jam setempat perangkat yang menimbang."""
+        if moment.weekday() == 6:
+            return self.tarif_minggu
+        return self.tarif_siang if 6 <= moment.hour < 16 else self.tarif_malam
 
     def __str__(self):
         return self.name
+
+
+class TareMaster(models.Model):
+    """Berat kosong per nomor polisi, untuk timbang satu kali."""
+
+    nomor_polisi = models.CharField(max_length=20, unique=True)
+    tara_kg = models.DecimalField(max_digits=10, decimal_places=2)
+    unit = models.CharField(max_length=100, blank=True, default="")
+    updated_by = models.CharField(max_length=150, blank=True, default="")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["nomor_polisi"]
+
+    def __str__(self):
+        return f"{self.nomor_polisi} - {self.tara_kg}kg"
+
+
+class CancelledTransaction(models.Model):
+    """Jejak timbang pertama yang dihapus sebelum timbang kedua."""
+
+    transaction_id = models.UUIDField(unique=True)
+    nomor_polisi = models.CharField(max_length=20)
+    berat_kg = models.DecimalField(max_digits=10, decimal_places=2)
+    jenis_muatan = models.CharField(max_length=100, blank=True, default="")
+    customer_supplier = models.CharField(max_length=100, blank=True, default="")
+    operator = models.CharField(max_length=100, blank=True, default="")
+    warehouse = models.ForeignKey(Warehouse, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    weighed_at = models.DateTimeField()
+    reason = models.CharField(max_length=255)
+    cancelled_by = models.CharField(max_length=150)
+    cancelled_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-cancelled_at"]
 
 
 class CustomerSupplier(models.Model):
@@ -122,6 +167,7 @@ class WeighingScale(models.Model):
     INDICATOR_CHOICES = [
         ("CAS", "CAS (Format Detail)"),
         ("GSC", "GSC (Format Sederhana)"),
+        ("UMUM", "Umum (ambil angka berat dari tiap baris)"),
     ]
     name = models.CharField(max_length=100, unique=True)
     indicator_type = models.CharField(
@@ -211,6 +257,13 @@ class WeighingTransaction(models.Model):
     )
 
     operator = models.CharField(max_length=100, blank=True)
+
+    # Timbang satu kali: berat kosong diambil dari TareMaster.
+    tare_from_master = models.BooleanField(default=False)
+    # Waktu penimbangan selesai (timbang kedua atau timbang satu kali).
+    second_weigh_at = models.DateTimeField(null=True, blank=True)
+    # Tarif jasa timbang, dihitung server dari jenis kendaraan.
+    tarif = models.DecimalField(max_digits=12, decimal_places=2, default=0)
 
     # Jejak waktu untuk audit selisih lokal vs server (lihat spesifikasi Bagian 3B)
     created_at_local = models.DateTimeField()

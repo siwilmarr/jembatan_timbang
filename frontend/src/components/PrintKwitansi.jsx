@@ -1,5 +1,6 @@
 "use client";
 import { formatNumber } from "../utils/format";
+import { loadPrintPrefs } from "../utils/printPrefs";
 import { STOCK_LABELS, stockDirection } from "../utils/stock";
 
 // frontend/src/components/PrintKwitansi.jsx
@@ -34,15 +35,16 @@ function formatTanggalIndo(dateStr) {
   return `${d.getDate()} ${bulan[d.getMonth()]} ${d.getFullYear()}`;
 }
 
-function generateNomorKwitansi(dateStr, txId) {
+function generateNomorKwitansi(dateStr, txId, code) {
   if (!dateStr) return "-";
   const d = new Date(dateStr);
   const seq = txId ? String(txId).slice(-3).padStart(3, "0") : "001";
-  return `${seq}/BBP/LRB-01/${romawiBulan(d.getMonth())}/${d.getFullYear()}`;
+  return `${seq}/${code ? `${code}/` : ""}${romawiBulan(d.getMonth())}/${d.getFullYear()}`;
 }
 
 export default function PrintKwitansi({ transaction, siteProfile }) {
   if (!transaction) return null;
+  const print = loadPrintPrefs();
 
   const {
     nomor_polisi,
@@ -80,7 +82,7 @@ export default function PrintKwitansi({ transaction, siteProfile }) {
     ? `${angkaTerbilang(Math.round(finalTotal))} rupiah`
     : "-";
 
-  const nomorKwitansi = generateNomorKwitansi(created_at_local, transaction.id);
+  const nomorKwitansi = generateNomorKwitansi(created_at_local, transaction.id, print.receiptCode.trim());
   const tanggalKwitansi = formatTanggalIndo(created_at_local);
 
   return (
@@ -174,7 +176,7 @@ export default function PrintKwitansi({ transaction, siteProfile }) {
           <div className="kuitansi-ttd">
             <div className="kuitansi-ttd__label">Penerima</div>
             <div className="kuitansi-ttd__space" />
-            <div className="kuitansi-ttd__line">(...........................................)</div>
+            <div className="kuitansi-ttd__line">({print.receiptSigner || "..........................................."})</div>
           </div>
         </div>
       </div>

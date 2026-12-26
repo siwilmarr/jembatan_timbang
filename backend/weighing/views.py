@@ -1,5 +1,6 @@
 import logging
 
+from django.db import transaction
 from django.db.models import Count, F, ProtectedError, Q, Sum
 from django.utils.dateparse import parse_date
 
@@ -23,6 +24,8 @@ from .models import (
     SiteProfile,
     PriceList,
     CashEntry,
+    TareMaster,
+    CancelledTransaction,
 )
 from django.contrib.auth.models import User
 from .serializers import (
@@ -38,6 +41,8 @@ from .serializers import (
     SiteProfileSerializer,
     PriceListSerializer,
     CashEntrySerializer,
+    TareMasterSerializer,
+    CancelledTransactionSerializer,
 )
 from .permissions import (
     allowed_weighing_types,
@@ -176,6 +181,40 @@ class WeighingTransactionViewSet(viewsets.ModelViewSet):
             pasangan__isnull=True,
         )
         return Response(self.get_serializer(queryset, many=True).data)
+
+    @action(detail=True, methods=["post"], url_path="cancel")
+    def cancel(self, request, pk=None):
+        """Hapus timbang pertama yang belum selesai, dengan alasan. Admin only."""
+        user = request.user
+        if not (user.is_superuser or user.groups.filter(name="Admin").exists()):
+            return Response({"detail": "Hanya Admin yang dapat menghapus."}, status=status.HTTP_403_FORBIDDEN)
+        reason = str(request.data.get("reason") or "").strip()[:255]
+        if not reason:
+            return Response({"detail": "Alasan wajib diisi."}, status=status.HTTP_400_BAD_REQUEST)
+        with transaction.atomic():
+            tx = self.get_object()
+            tx = WeighingTransaction.objects.select_for_update().get(pk=tx.pk)
+            if tx.berat_tara_kg is not None or tx.pasangan_id is not None:
+                return Response(
+                    {"detail": "Transaksi ini sudah selesai ditimbang."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            CancelledTransaction.objects.create(
+                transaction_id=tx.pk, nomor_polisi=tx.nomor_polisi, berat_kg=tx.berat_kg,
+                jenis_muatan=tx.jenis_muatan, customer_supplier=tx.customer_supplier,
+                operator=tx.operator, warehouse=tx.warehouse, weighed_at=tx.created_at_local,
+                reason=reason, cancelled_by=user.username,
+            )
+            tx.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=False, methods=["get"], url_path="cancelled")
+    def cancelled(self, request):
+        user = request.user
+        if not (user.is_superuser or user.groups.filter(name="Admin").exists()):
+            return Response({"detail": "Hanya Admin."}, status=status.HTTP_403_FORBIDDEN)
+        rows = CancelledTransaction.objects.select_related("warehouse")[:500]
+        return Response(CancelledTransactionSerializer(rows, many=True).data)
 
     @action(detail=False, methods=["get"], url_path="stock")
     def stock(self, request):
@@ -680,3 +719,17 @@ class CashEntryViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user.username)
+
+
+class TareMasterViewSet(viewsets.ModelViewSet):
+    """Semua pengguna boleh membaca; hanya Admin yang mengubah."""
+
+    queryset = TareMaster.objects.all()
+    serializer_class = TareMasterSerializer
+    permission_classes = [IsAdminOrReadOnlyMaster]
+    pagination_class = None
+
+    def perform_create(self, serializer):
+        serializer.save(updated_by=self.request.user.username)
+
+    perform_update = perform_create

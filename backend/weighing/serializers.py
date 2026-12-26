@@ -13,12 +13,15 @@ from .models import (
     SiteProfile,
     PriceList,
     CashEntry,
+    TareMaster,
+    CancelledTransaction,
 )
 
 
 from .permissions import allowed_weighing_types
 from django.db import transaction
 from django.utils.html import strip_tags
+from django.utils.dateparse import parse_datetime
 
 
 class WeighingScaleSerializer(serializers.ModelSerializer):
@@ -73,7 +76,7 @@ class CargoSerializer(serializers.ModelSerializer):
 class UnitSerializer(serializers.ModelSerializer):
     class Meta:
         model = Unit
-        fields = ["id", "name", "description"]
+        fields = ["id", "name", "description", "tarif_siang", "tarif_malam", "tarif_minggu"]
 
     def validate_name(self, value):
         return strip_tags(value).strip() if value else value
@@ -151,8 +154,12 @@ class WeighingTransactionSerializer(serializers.ModelSerializer):
             "site_profile_address",
             "site_profile_phone",
             "site_profile_npwp",
+            "tare_from_master",
+            "second_weigh_at",
+            "tarif",
         ]
         read_only_fields = [
+            "tarif",
             "created_at_server",
             "sync_status",
             "berat_bersih_kg",
@@ -226,6 +233,11 @@ class WeighingTransactionSerializer(serializers.ModelSerializer):
                         "Anda tidak punya akses ke jenis timbangan ini."
                     )
 
+        if attrs.get("id") and CancelledTransaction.objects.filter(transaction_id=attrs["id"]).exists():
+            raise serializers.ValidationError("Transaksi ini sudah dihapus Admin, jadi tidak disimpan.")
+        if attrs.get("tare_from_master"):
+            self._validate_master_tare(attrs, request)
+
         # Validation for IN/OUT cycle
         nomor_polisi = attrs.get("nomor_polisi")
         jenis_timbang = attrs.get("jenis_timbang")
@@ -254,6 +266,37 @@ class WeighingTransactionSerializer(serializers.ModelSerializer):
                     )
 
         return attrs
+
+    @staticmethod
+    def _validate_master_tare(attrs, request):
+        plate = attrs.get("nomor_polisi")
+        first, second = attrs.get("berat_kg"), attrs.get("berat_tara_kg")
+        if second is None:
+            raise serializers.ValidationError("Timbang satu kali harus punya berat kosong dan berat isi.")
+        if WeighingTransaction.objects.filter(pk=attrs.get("id")).exists():
+            return  # kiriman ulang; master tara boleh sudah berubah sejak itu
+        if WeighingTransaction.objects.filter(
+            nomor_polisi=plate, pasangan__isnull=True,
+            berat_tara_kg__isnull=True, berat_bersih_kg__isnull=True,
+        ).exists():
+            raise serializers.ValidationError(f"Kendaraan {plate} masih menunggu timbang kedua.")
+        is_admin = request and (
+            request.user.is_superuser or request.user.groups.filter(name="Admin").exists()
+        )
+        master = TareMaster.objects.filter(nomor_polisi__iexact=plate).first()
+        # Barang masuk: berat_tara_kg = tara master. Barang keluar: berat_kg = tara master.
+        if not is_admin and (master is None or master.tara_kg not in (first, second)):
+            raise serializers.ValidationError("Berat kosong tidak sama dengan master tara. Hubungi Admin.")
+
+    def _tarif_for(self, data):
+        moment = data.get("second_weigh_at") or data.get("created_at_local")
+        # DRF mengubah zona waktu; pakai jam asli kiriman perangkat.
+        raw = getattr(self, "initial_data", None)
+        if isinstance(raw, dict):
+            sent = parse_datetime(str(raw.get("second_weigh_at") or raw.get("created_at_local") or ""))
+            moment = sent or moment
+        unit = Unit.objects.filter(name__iexact=data.get("unit") or "").first()
+        return unit.tarif_at(moment) if unit and moment else 0
 
     @staticmethod
     def _is_open(tx):
@@ -318,6 +361,7 @@ class WeighingTransactionSerializer(serializers.ModelSerializer):
             validated_data["berat_bersih_kg"] = netto
             validated_data["berat_potongan_kg"] = potongan
             validated_data["total_harga"] = netto * harga
+            validated_data["tarif"] = self._tarif_for(validated_data)
 
         obj, _created = WeighingTransaction.objects.update_or_create(
             id=validated_data["id"],
@@ -541,3 +585,33 @@ class CashEntrySerializer(serializers.ModelSerializer):
 
     def validate_description(self, value):
         return strip_tags(value).strip()
+
+
+class TareMasterSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TareMaster
+        fields = ["id", "nomor_polisi", "tara_kg", "unit", "updated_by", "updated_at"]
+        read_only_fields = ["id", "updated_by", "updated_at"]
+
+    def to_internal_value(self, data):
+        data = data.copy()
+        if data.get("nomor_polisi"):
+            data["nomor_polisi"] = strip_tags(str(data["nomor_polisi"])).strip().upper()
+        return super().to_internal_value(data)
+
+    def validate_tara_kg(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Tara harus lebih dari 0.")
+        return value
+
+
+class CancelledTransactionSerializer(serializers.ModelSerializer):
+    warehouse_name = serializers.ReadOnlyField(source="warehouse.name", default=None)
+
+    class Meta:
+        model = CancelledTransaction
+        fields = [
+            "id", "transaction_id", "nomor_polisi", "berat_kg", "jenis_muatan",
+            "customer_supplier", "operator", "warehouse_name", "weighed_at",
+            "reason", "cancelled_by", "cancelled_at",
+        ]

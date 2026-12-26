@@ -559,6 +559,19 @@ export function useSerial() {
       }
     }
 
+    // Indikator lain: angka berat = angka yang diikuti "kg", kalau tidak ada ambil deret angka terpanjang.
+    if (indicatorTypeRef.current === "UMUM") {
+      const withUnit = frame.match(/([+-]?)\s*(\d+(?:\.\d+)?)\s*kg/i);
+      const match = withUnit || [...frame.matchAll(/([+-]?)\s*(\d+(?:\.\d+)?)/g)]
+        .sort((a, b) => b[2].length - a[2].length)[0];
+      if (match) {
+        const parsedWeight = parseFloat(match[1] + match[2]);
+        pushDebugLog("success", `(format umum) berat=${parsedWeight}`);
+        updateWeight(parsedWeight, null, "GS");
+        return;
+      }
+    }
+
     pushDebugLog("warn", `Frame diterima tapi TIDAK COCOK format apa pun: ${JSON.stringify(frame)}`);
   }
 

@@ -60,6 +60,10 @@
   /* Halaman Tampilan */
   #root .appearance { max-width: 40rem; margin: 0 auto; background: #fff; padding: 1rem; }
   #root .appearance h1 { margin: 0; font-size: 1.15rem; }
+  #root .appearance__heading { margin: 1.1rem 0 0.2rem; font-size: 1rem; }
+  #root .appearance__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.5rem; margin-bottom: 0.5rem; }
+  #root .appearance__fields label { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; min-width: 0; gap: 0.2rem; margin: 0; font-size: 0.9rem; }
+  #root .appearance__fields input { width: 100%; min-width: 0; padding: 0.35rem 0.5rem; border: 1px solid var(--line); border-radius: var(--radius); }
   #root .appearance p { margin: 0.15rem 0 0.4rem; color: var(--muted); font-size: 0.9rem; }
   #root .appearance__row { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 0.6rem 0; min-width: 0; }
   #root .appearance__row legend { float: left; width: 100%; padding: 0; font-weight: 600; }
@@ -87,3 +91,7 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+#root .weighing-form__hint { display: block; font-size: 0.76rem; opacity: 0.75; }
+#root .pending-second-weigh__item { display: flex; align-items: stretch; gap: 0.25rem; }
+#root .pending-second-weigh__item > button:first-child { flex: 1; }

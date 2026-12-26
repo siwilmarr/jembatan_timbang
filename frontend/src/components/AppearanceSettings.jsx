@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import PrintSettings from "./PrintSettings";
 import { DEFAULT_PREFS, loadUiPrefs, saveUiPrefs } from "../utils/uiPrefs";
 
 const CHOICES = [
@@ -84,6 +85,8 @@ export default function AppearanceSettings({ isAdmin }) {
       <button type="button" className="btn-secondary" onClick={() => { setPrefs(DEFAULT_PREFS); saveUiPrefs(DEFAULT_PREFS); }}>
         Kembalikan ke awal
       </button>
+
+      <PrintSettings />
     </section>
   );
 }

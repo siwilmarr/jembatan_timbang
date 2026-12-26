@@ -1,6 +1,7 @@
 "use client";
 import { formatKg } from "../utils/format";
-import { weighLabels } from "../utils/stock";
+import { loadPrintPrefs } from "../utils/printPrefs";
+import { stockDirection, weighLabels } from "../utils/stock";
 
 // frontend/src/components/PrintReceipt.jsx
 // Cetak Tiket Timbang (Format Setengah Kertas A4 / A5 Landscape 210mm x 148mm)
@@ -33,6 +34,7 @@ function formatTanggalCetak(dateStr) {
 
 export default function PrintReceipt({ transaction, siteProfile }) {
   if (!transaction) return null;
+  const print = loadPrintPrefs();
 
   const {
     id,
@@ -57,6 +59,9 @@ export default function PrintReceipt({ transaction, siteProfile }) {
     site_profile_name,
     site_profile_address,
     site_profile_phone,
+    second_weigh_at,
+    tare_from_master,
+    tarif,
   } = transaction;
 
   const companyName = site_profile_name || siteProfile?.company_name || "PT. SARANA SUBUR AGRINDOTAMA";
@@ -88,13 +93,17 @@ export default function PrintReceipt({ transaction, siteProfile }) {
 
   const masukAt = created_at_local || new Date().toISOString();
   // keluarAt hanya ada jika tare sudah dilakukan (tara_created_at_local terisi)
-  const keluarAt = tara_created_at_local || null;
+  const keluarAt = tara_created_at_local || second_weigh_at || null;
+  const direction = keluarAt && secondKg != null ? stockDirection({ berat_kg: firstKg, berat_tara_kg: secondKg }) : null;
+  const [sectionTitle, partyLabel] =
+    direction === "in" ? ["PENERIMAAN DARI", "SUPPLIER"]
+      : direction === "out" ? ["PENGIRIMAN KE", "CUSTOMER"]
+        : ["TIMBANG PERTAMA", "RELASI"];
   const shortRec = id ? String(id).slice(-4).padStart(4, "0") : "0000";
   const supplierLabel = customer_supplier || "UMUM";
-  const materialLabel = jenis_muatan || "TIMBANG TBS";
-  const unitLabel = unit || "TBS";
+  const materialLabel = jenis_muatan || "-";
+  const unitLabel = unit || "-";
   const polLabel = nomor_polisi || "-";
-  const noteValue = 1;
 
   const formattedDate = formatTanggalIndo(created_at_local);
   const ticketNo = id ? `TKB-${String(id).slice(-4).padStart(4, "0")}` : "TKB-0001";
@@ -106,19 +115,19 @@ export default function PrintReceipt({ transaction, siteProfile }) {
           <div className="ticket-formal-company">{companyName}</div>
           <div className="ticket-formal-address">{companyAddress}</div>
           <div className="ticket-formal-rule" />
-          <div className="ticket-formal-title">BUKTI PENIMBANGAN</div>
+          <div className="ticket-formal-title">{print.title}</div>
         </div>
 
         <div className="ticket-formal-body">
-          <div className="ticket-formal-section-title">PENERIMAAN DARI</div>
+          <div className="ticket-formal-section-title">{sectionTitle}</div>
 
           <div className="ticket-formal-row ticket-formal-row--compact">
-            <span className="ticket-formal-key">SUPPLIER</span>
+            <span className="ticket-formal-key">{partyLabel}</span>
             <span className="ticket-formal-colon">:</span>
             <span className="ticket-formal-value">{supplierLabel}</span>
             <span className="ticket-formal-space" />
             <span className="ticket-formal-code">{shortRec}</span>
-            <span className="ticket-formal-right">No.Rec. : {shortRec} (2)</span>
+            <span className="ticket-formal-right">No.Rec. : {shortRec}</span>
           </div>
 
           <div className="ticket-formal-row ticket-formal-row--compact">
@@ -159,31 +168,36 @@ export default function PrintReceipt({ transaction, siteProfile }) {
             </div>
           </div>
 
-          <div className="ticket-formal-note">NOTE: {noteValue}</div>
+          <div className="ticket-formal-note">
+            {[
+              tare_from_master ? "Timbang 1 kali, tara dari data master." : "",
+              print.showTarif && Number(tarif) > 0 ? `Tarif timbang: Rp ${Number(tarif).toLocaleString("id-ID")}` : "",
+            ].filter(Boolean).join(" ")}
+          </div>
 
           <div className="ticket-formal-signature-row">
             <div className="ticket-formal-signature-box">
               <span className="ticket-formal-signature-label">Petugas Timbang</span>
               <div className="ticket-formal-signature-line" />
-              <span className="ticket-formal-signature-name">({operator || "OP1"})</span>
+              <span className="ticket-formal-signature-name">({operator || "          "})</span>
             </div>
 
             <div className="ticket-formal-signature-box">
               <span className="ticket-formal-signature-label">Sopir</span>
               <div className="ticket-formal-signature-line" />
-              <span className="ticket-formal-signature-name">({nama_driver || "RISKI"})</span>
+              <span className="ticket-formal-signature-name">({nama_driver || "          "})</span>
             </div>
 
             <div className="ticket-formal-signature-box">
-              <span className="ticket-formal-signature-label">Cheker</span>
+              <span className="ticket-formal-signature-label">{print.checkerTitle}</span>
               <div className="ticket-formal-signature-line" />
-              <span className="ticket-formal-signature-name">(DANAR)</span>
+              <span className="ticket-formal-signature-name">({print.checkerName || "          "})</span>
             </div>
           </div>
         </div>
 
         <div className="ticket-formal-footer-rule" />
-        <div className="ticket-formal-warning">Hati-Hati...Patuhi Rambu Lalu Lintas...</div>
+        <div className="ticket-formal-warning">{print.note}</div>
       </div>
     </div>
   );

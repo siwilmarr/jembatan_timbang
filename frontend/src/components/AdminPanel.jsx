@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { API_BASE_URL } from "../config/env";
+import TareMasterPanel from "./TareMasterPanel";
 
 export default function AdminPanel({ userRole = [] }) {
   const isAdmin = userRole.includes("Admin");
@@ -98,7 +99,7 @@ export default function AdminPanel({ userRole = [] }) {
     name: "",
   });
 
-  const [unitForm, setUnitForm] = useState({ id: null, name: "", description: "" });
+  const [unitForm, setUnitForm] = useState({ id: null, name: "", description: "", tarif_siang: "", tarif_malam: "", tarif_minggu: "" });
   const [customerForm, setCustomerForm] = useState({ id: null, name: "", type: "customer", contact: "", address: "" });
   const [weighingTypeForm, setWeighingTypeForm] = useState({
     id: null, name: "", description: "",
@@ -434,10 +435,13 @@ export default function AdminPanel({ userRole = [] }) {
     try {
       const isEdit = !!unitForm.id;
       const url = isEdit ? `${API_BASE}/units/${unitForm.id}/` : `${API_BASE}/units/`;
-      const res = await fetch(url, { method: isEdit ? "PUT" : "POST", headers, body: JSON.stringify({ name: unitForm.name, description: unitForm.description }) });
+      const res = await fetch(url, { method: isEdit ? "PUT" : "POST", headers, body: JSON.stringify({
+        name: unitForm.name, description: unitForm.description,
+        tarif_siang: unitForm.tarif_siang || 0, tarif_malam: unitForm.tarif_malam || 0, tarif_minggu: unitForm.tarif_minggu || 0,
+      }) });
       if (!res.ok) throw new Error("Gagal menyimpan unit.");
       setSuccess(isEdit ? "Unit diperbarui." : "Unit ditambahkan.");
-      setUnitForm({ id: null, name: "", description: "" });
+      setUnitForm({ id: null, name: "", description: "", tarif_siang: "", tarif_malam: "", tarif_minggu: "" });
       fetchData();
     } catch (err) { setError(err.message); }
   };
@@ -748,6 +752,11 @@ export default function AdminPanel({ userRole = [] }) {
         >
           Kelola Muatan
         </button>
+        {isAdmin && (
+          <button type="button" className={`navbar__tab ${activeSubTab === "tare" ? "navbar__tab--active" : ""}`} onClick={() => setActiveSubTab("tare")}>
+            Master Tara
+          </button>
+        )}
         <button
           type="button"
           className={`navbar__tab ${activeSubTab === "units" ? "navbar__tab--active" : ""}`}
@@ -1244,6 +1253,8 @@ export default function AdminPanel({ userRole = [] }) {
         </div>
       )}
 
+      {isAdmin && activeSubTab === "tare" && <TareMasterPanel />}
+
       {/* SECTION UNIT */}
       {!loading && activeSubTab === "units" && (
         <div className="admin-split">
@@ -1258,10 +1269,16 @@ export default function AdminPanel({ userRole = [] }) {
               Keterangan <span style={{ fontSize: "0.8rem", color: "#64748b" }}>(opsional)</span>
               <input value={unitForm.description} onChange={e => setUnitForm({ ...unitForm, description: e.target.value })} placeholder="Deskripsi singkat" />
             </label>
+            {[["tarif_siang", "Tarif 06.00-16.00 (Rp)"], ["tarif_malam", "Tarif 16.00-06.00 (Rp)"], ["tarif_minggu", "Tarif Minggu (Rp)"]].map(([key, label]) => (
+              <label key={key}>
+                {label}
+                <input type="number" min="0" step="500" value={unitForm[key]} onChange={e => setUnitForm({ ...unitForm, [key]: e.target.value })} placeholder="0 = tanpa tarif" />
+              </label>
+            ))}
             <div style={{ display: "flex", gap: "0.5rem", marginTop: "1rem" }}>
               <button type="submit" className="btn-primary" style={{ flex: 1 }}>Simpan</button>
               {unitForm.id && (
-                <button type="button" className="btn-secondary" onClick={() => setUnitForm({ id: null, name: "", description: "" })}>Batal</button>
+                <button type="button" className="btn-secondary" onClick={() => setUnitForm({ id: null, name: "", description: "", tarif_siang: "", tarif_malam: "", tarif_minggu: "" })}>Batal</button>
               )}
             </div>
           </form>
@@ -1273,20 +1290,22 @@ export default function AdminPanel({ userRole = [] }) {
                 <tr>
                   <th>Nama Unit</th>
                   <th>Keterangan</th>
+                  <th>Tarif siang / malam / Minggu</th>
                   <th>Aksi</th>
                 </tr>
               </thead>
               <tbody>
                 {units.length === 0 ? (
-                  <tr><td colSpan={3} className="text-center text-muted" style={{ padding: "2rem" }}>Belum ada data unit. Tambahkan unit kendaraan baru di form sebelah.</td></tr>
+                  <tr><td colSpan={4} className="text-center text-muted" style={{ padding: "2rem" }}>Belum ada data unit. Tambahkan unit kendaraan baru di form sebelah.</td></tr>
                 ) : (
                   units.map(u => (
                     <tr key={u.id}>
                       <td className="font-semibold">{u.name}</td>
                       <td><span className="text-muted">{u.description || "-"}</span></td>
+                      <td>{[u.tarif_siang, u.tarif_malam, u.tarif_minggu].map((v) => Number(v || 0).toLocaleString("id-ID")).join(" / ")}</td>
                       <td>
                         <div className="table-actions">
-                          <button type="button" className="btn-table-edit" onClick={() => setUnitForm({ id: u.id, name: u.name, description: u.description || "" })}>Edit</button>
+                          <button type="button" className="btn-table-edit" onClick={() => setUnitForm({ id: u.id, name: u.name, description: u.description || "", tarif_siang: Number(u.tarif_siang) || "", tarif_malam: Number(u.tarif_malam) || "", tarif_minggu: Number(u.tarif_minggu) || "" })}>Edit</button>
                           <button type="button" className="btn-table-delete" onClick={() => handleUnitDelete(u.id)}>Hapus</button>
                         </div>
                       </td>
@@ -1519,6 +1538,7 @@ export default function AdminPanel({ userRole = [] }) {
               <select value={scaleForm.indicator_type} onChange={e => setScaleForm({ ...scaleForm, indicator_type: e.target.value })}>
                 <option value="CAS">CAS (Format Detail)</option>
                 <option value="GSC">GSC (Format Sederhana)</option>
+                <option value="UMUM">Umum (merek lain, uji dulu di lapangan)</option>
               </select>
             </label>
             <label>
@@ -1595,7 +1615,7 @@ export default function AdminPanel({ userRole = [] }) {
                           background: sc.indicator_type === "CAS" ? "#eff6ff" : "#fef3c7",
                           color: sc.indicator_type === "CAS" ? "#1e40af" : "#d97706"
                         }}>
-                          {sc.indicator_type === "CAS" ? "CAS (Detail)" : "GSC (Sederhana)"}
+                          {{ CAS: "CAS (Detail)", GSC: "GSC (Sederhana)", UMUM: "Umum" }[sc.indicator_type] || sc.indicator_type}
                         </span>
                       </td>
                       <td>

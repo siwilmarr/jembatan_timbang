@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { db } from "../db/db";
 import { fetchAllRows } from "../services/api";
 import WarehouseReport from "./WarehouseReport";
+import RecapReport from "./RecapReport";
+import CancelPendingDialog from "./CancelPendingDialog";
 import { exportTransactionsToExcel } from "../utils/exportExcel";
 import { exportTransactionsToPdf } from "../utils/exportPdf";
 import { API_BASE_URL } from "../config/env";
@@ -28,6 +30,7 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [confirmDialog, setConfirmDialog] = useState(null);
+  const [cancelTx, setCancelTx] = useState(null);
 
   // Filter states
   const [warehouses, setWarehouses] = useState([]);
@@ -204,6 +207,9 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
                 operator: serverTx.operator || "",
                 warehouse_id: serverTx.warehouse,
                 warehouse_name: serverTx.warehouse_name || "",
+                tarif: Number(serverTx.tarif) || 0,
+                tare_from_master: serverTx.tare_from_master || false,
+                second_weigh_at: serverTx.second_weigh_at || null,
                 sync_status: "synced",
               });
             }
@@ -236,6 +242,9 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
                 warehouse_id: serverTx.warehouse,
                 warehouse_name: serverTx.warehouse_name || "",
                 created_at_local: serverTx.created_at_local,
+                tarif: Number(serverTx.tarif) || 0,
+                tare_from_master: serverTx.tare_from_master || false,
+                second_weigh_at: serverTx.second_weigh_at || null,
                 sync_status: "synced",
               });
             }
@@ -300,6 +309,11 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
   };
 
   const handleDelete = (tx) => {
+    // Timbang 1 yang belum selesai wajib disertai alasan.
+    if (tx.jenis_timbang === "gross" && tx.berat_tara_kg == null && tx.pasangan == null) {
+      setCancelTx(tx);
+      return;
+    }
     setConfirmDialog({
       type: "delete",
       title: "Konfirmasi Hapus Data",
@@ -587,6 +601,13 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
         >
           Laporan Gudang
         </button>
+        <button
+          type="button"
+          className={`navbar__tab ${activeTabType === "recap" ? "navbar__tab--active" : ""}`}
+          onClick={() => setActiveTabType("recap")}
+        >
+          Rekap & Tarif
+        </button>
       </div>
 
       {/* Filter Laporan */}
@@ -671,7 +692,16 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
       {error && <div className="alert alert--error">{error}</div>}
       {success && <div className="alert alert--success">{success}</div>}
 
-      {activeTabType === "warehouse" ? (
+      {activeTabType === "recap" ? (
+        <RecapReport
+          transactions={history}
+          isAdmin={isAdmin}
+          startDate={startDate}
+          endDate={endDate}
+          selectedWarehouse={selectedWarehouse}
+          warehouses={warehouses}
+        />
+      ) : activeTabType === "warehouse" ? (
         <WarehouseReport
           transactions={history}
           warehouses={warehouses}
@@ -887,6 +917,18 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
             </table>
           </section>
         </>
+      )}
+
+      {cancelTx && (
+        <CancelPendingDialog
+          transaction={cancelTx}
+          onClose={() => setCancelTx(null)}
+          onCancelled={() => {
+            setCancelTx(null);
+            setSuccess("Timbang 1 dihapus dan alasannya dicatat.");
+            loadHistory();
+          }}
+        />
       )}
 
       {/* Modal Edit */}

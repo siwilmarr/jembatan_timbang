@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { shouldAutoConnect, useSerial } from "../hooks/useSerial";
 import { cacheSyncedTransactionLocally, db, discardLocalTransaction, getPendingTransactions } from "../db/db";
 import { syncPendingTransactions } from "../services/syncService";
+import CancelPendingDialog from "./CancelPendingDialog";
 import { APP_MODE, API_BASE_URL } from "../config/env";
 import WeighingForm from "./WeighingForm";
 import SyncStatus from "./SyncStatus";
@@ -53,6 +54,7 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
   const [pendingSecondWeighError, setPendingSecondWeighError] = useState("");
   const [selectedPendingTransaction, setSelectedPendingTransaction] = useState(null);
   const [isTestingMode, setIsTestingMode] = useState(false);
+  const [cancelTx, setCancelTx] = useState(null);
   const pendingSecondWeighRequestRef = useRef(false);
   const pendingSecondWeighRetryAfterRef = useRef(0);
 
@@ -327,19 +329,37 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
             <summary>Menunggu Timbang 2 <strong>{pendingSecondWeigh.length}</strong></summary>
             <div className="pending-second-weigh__list">
               {pendingSecondWeigh.map((transaction) => (
-                <button
-                  key={transaction.id}
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => setSelectedPendingTransaction(transaction)}
-                >
-                  <strong>{transaction.nomor_polisi}</strong>
-                  <span>{formatKg(transaction.berat_kg)}</span>
-                  <span>Timbang 2</span>
-                </button>
+                <div key={transaction.id} className="pending-second-weigh__item">
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => setSelectedPendingTransaction(transaction)}
+                  >
+                    <strong>{transaction.nomor_polisi}</strong>
+                    <span>{formatKg(transaction.berat_kg)}</span>
+                    <span>Timbang 2</span>
+                  </button>
+                  {isAdmin && (
+                    <button type="button" className="btn-table-delete" onClick={() => setCancelTx(transaction)} aria-label={`Hapus Timbang 1 ${transaction.nomor_polisi}`}>
+                      Hapus
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
           </details>
+        )}
+
+        {cancelTx && (
+          <CancelPendingDialog
+            transaction={cancelTx}
+            onClose={() => setCancelTx(null)}
+            onCancelled={() => {
+              if (selectedPendingTransaction?.id === cancelTx.id) setSelectedPendingTransaction(null);
+              setCancelTx(null);
+              refreshPendingSecondWeigh(true);
+            }}
+          />
         )}
 
         <WeighingForm

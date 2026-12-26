@@ -104,6 +104,9 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
   const [selectedWeighingType, setSelectedWeighingType] = useState(null);
   const [priceLists, setPriceLists] = useState([]);
   const [activeCycle, setActiveCycle] = useState(null);
+  const [tareMasters, setTareMasters] = useState([]);
+  // "" = timbang dua kali; "masuk" / "keluar" = timbang satu kali dengan master tara.
+  const [singleMode, setSingleMode] = useState("");
   const [masterDataError, setMasterDataError] = useState("");
 
   const API_BASE = API_BASE_URL;
@@ -121,6 +124,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
         const localSiteProfiles = await db.site_profiles.toArray();
         const localWeighingTypes = await db.weighing_types.toArray();
         const localPrices = await db.price_lists?.toArray?.() || [];
+        setTareMasters(await db.tare_masters.toArray());
 
         if (localDest.length > 0) setDestinations(localDest);
         if (localCargo.length > 0) setCargos(localCargo);
@@ -140,6 +144,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
             "weighing-types",
             "site-profiles",
             "price-lists",
+            "tare-masters",
           ];
           const masterResults = await Promise.allSettled(
             masterEndpoints.map((endpoint) =>
@@ -148,7 +153,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
               })
             )
           );
-          const [destRes, cargoRes, unitRes, custRes, wtRes, spRes, plRes] = masterResults.map(
+          const [destRes, cargoRes, unitRes, custRes, wtRes, spRes, plRes, tareRes] = masterResults.map(
             (result) => result.status === "fulfilled" ? result.value : null
           );
           const failedEndpoints = masterResults.flatMap((result, index) => {
@@ -213,6 +218,12 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
               if (plList.length > 0) await db.price_lists.bulkAdd(plList);
             }
             setPriceLists(plList);
+          }
+          if (tareRes?.ok) {
+            const tareList = await tareRes.json();
+            await db.tare_masters.clear();
+            if (tareList.length > 0) await db.tare_masters.bulkAdd(tareList);
+            setTareMasters(tareList);
           }
         }
 
@@ -321,10 +332,31 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
     setTimeout(() => setToast(null), 5000);
   };
 
-  const estimatedNetto =
-    activeCycle && lockedWeight
-      ? Math.abs(lockedWeight - Number(activeCycle.berat_kg)) * (1 - Math.max(Number(form.deduction_percent) || 0, Number(activeCycle.deduction_percent) || 0) / 100)
-      : 0;
+  const plate = form.nomor_polisi.trim().toUpperCase();
+  const masterTare = activeCycle ? null : tareMasters.find((t) => t.nomor_polisi.toUpperCase() === plate);
+  const single = masterTare ? singleMode : "";
+  useEffect(() => setSingleMode(""), [plate]);
+
+  // Berat pertama dan kedua kalau transaksi ini selesai sekarang; null selama baru Timbang 1.
+  const finishing = (() => {
+    if (lockedWeight === null) return null;
+    if (activeCycle) return { first: Number(activeCycle.berat_kg), second: lockedWeight };
+    if (!single) return null;
+    const tare = Number(masterTare.tara_kg);
+    return single === "masuk" ? { first: lockedWeight, second: tare } : { first: tare, second: lockedWeight };
+  })();
+  const deduction = Math.max(Number(form.deduction_percent) || 0, Number(activeCycle?.deduction_percent) || 0);
+  const estimatedNetto = finishing ? Math.abs(finishing.second - finishing.first) * (1 - deduction / 100) : 0;
+
+  // Sama dengan hitungan server (Unit.tarif_at): Minggu, 06.00-16.00, selain itu malam.
+  const tariffFor = (unitName, date) => {
+    const unit = units.find((u) => u.name === unitName);
+    if (!unit) return 0;
+    if (date.getDay() === 0) return Number(unit.tarif_minggu) || 0;
+    const hour = date.getHours();
+    return Number(hour >= 6 && hour < 16 ? unit.tarif_siang : unit.tarif_malam) || 0;
+  };
+  const currentTariff = finishing ? tariffFor(form.unit || masterTare?.unit, new Date()) : 0;
 
   const canSave = lockedWeight !== null && form.nomor_polisi.trim() !== "" && !isSubmitting;
 
@@ -417,6 +449,11 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
       return;
     }
 
+    if (single && lockedWeight <= Number(masterTare.tara_kg)) {
+      showToast(`Berat terkunci harus lebih besar dari tara master (${formatKg(masterTare.tara_kg)}).`, "error");
+      return;
+    }
+
     if (activeCycle && form.jenis_timbang === activeCycle.jenis_timbang) {
       showToast("Kendaraan ini sudah memiliki transaksi aktif dengan tipe yang sama. Harap selesaikan siklus timbangan terlebih dahulu.", "error");
       return;
@@ -459,24 +496,10 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
 
     try {
       const hargaKgNum = parseNumberFromDots(form.harga_per_kg);
-      let calculatedTotal = 0;
-      if (activeCycle && lockedWeight !== null) {
-        const beratSebelum = Math.abs(lockedWeight - Number(activeCycle.berat_kg));
-        const maxDeduct = Math.max(Number(form.deduction_percent) || 0, Number(activeCycle.deduction_percent) || 0);
-        const pot = beratSebelum * (maxDeduct / 100);
-        const netto = beratSebelum - pot;
-        calculatedTotal = Math.round(netto * hargaKgNum * 100) / 100;
-      }
-
-      let nettoKg = null;
-      let grossBeratKg = null;
-      if (activeCycle && lockedWeight !== null) {
-        const beratSebelum = Math.abs(lockedWeight - Number(activeCycle.berat_kg));
-        const maxDeduct = Math.max(Number(form.deduction_percent) || 0, Number(activeCycle.deduction_percent) || 0);
-        const pot = beratSebelum * (maxDeduct / 100);
-        nettoKg = beratSebelum - pot;
-        grossBeratKg = Number(activeCycle.berat_kg);
-      }
+      const nettoKg = finishing ? estimatedNetto : null;
+      const calculatedTotal = finishing ? Math.round(nettoKg * hargaKgNum * 100) / 100 : 0;
+      const now = getLocalISOString();
+      const unit = form.unit || masterTare?.unit || "";
 
       const newTx = {
         ...(activeCycle || {}),
@@ -485,16 +508,20 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
         jenis_timbang: "gross",
         harga_per_kg: hargaKgNum,
         total_harga: calculatedTotal,
-        berat_kg: activeCycle ? Number(activeCycle.berat_kg) : lockedWeight,
-        berat_tara_kg: activeCycle ? lockedWeight : null,
+        unit,
+        berat_kg: finishing ? finishing.first : lockedWeight,
+        berat_tara_kg: finishing ? finishing.second : null,
         berat_bersih_kg: nettoKg,
-        gross_berat_kg: grossBeratKg,
+        gross_berat_kg: finishing ? finishing.first : null,
+        tare_from_master: Boolean(single),
+        second_weigh_at: finishing ? now : null,
+        tarif: finishing ? tariffFor(unit, new Date()) : 0,
         operator: operatorUsername || "device",
         warehouse: userWarehouse?.id || activeCycle?.warehouse || null,
         warehouse_id: userWarehouse?.id || activeCycle?.warehouse_id || null,
         warehouse_name: userWarehouse?.name || activeCycle?.warehouse_name || null,
-        created_at_local: activeCycle?.created_at_local || getLocalISOString(),
-        tara_created_at_local: activeCycle ? getLocalISOString() : null,
+        created_at_local: activeCycle?.created_at_local || now,
+        tara_created_at_local: finishing ? now : null,
       };
       await saveTransactionLocally(newTx);
 
@@ -597,9 +624,20 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
             <div className="weighing-form__field">
               <div className="weighing-form__label-row">
                 <span>Tahap Timbang</span>
-                <span className="weighing-form__badge weighing-form__badge--warning">Otomatis</span>
+                <span className="weighing-form__badge weighing-form__badge--warning">{masterTare ? "Pilih" : "Otomatis"}</span>
               </div>
-              <input type="text" value={activeCycle ? "Timbang 2" : "Timbang 1"} readOnly />
+              {masterTare ? (
+                <select value={singleMode} onChange={(e) => setSingleMode(e.target.value)} aria-label="Tahap Timbang">
+                  <option value="">Dua kali</option>
+                  <option value="masuk">1x: masuk</option>
+                  <option value="keluar">1x: keluar</option>
+                </select>
+              ) : (
+                <input type="text" value={activeCycle ? "Timbang 2" : "Timbang 1"} readOnly />
+              )}
+              {masterTare && (
+                <span className="weighing-form__hint">Tara master: {formatKg(masterTare.tara_kg)}</span>
+              )}
             </div>
 
             {/* 3. Jenis Muatan */}
@@ -787,7 +825,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
         )}
 
         {/* Estimasi berat bersih & total */}
-        {activeCycle && lockedWeight && (
+        {finishing && (
           <div style={{
             background: "#ecfdf5",
             border: "1px solid #6ee7b7",
@@ -802,11 +840,14 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
             gap: "0.5rem",
           }}>
             <div>
-              <strong>{STOCK_LABELS[stockDirection({ berat_kg: activeCycle.berat_kg, berat_tara_kg: lockedWeight })] || "Berat Bersih"}:</strong>{" "}
+              <strong>{STOCK_LABELS[stockDirection({ berat_kg: finishing.first, berat_tara_kg: finishing.second })] || "Berat Bersih"}:</strong>{" "}
               {formatKg(estimatedNetto)}
             </div>
             {parseNumberFromDots(form.harga_per_kg) > 0 && (
               <div><strong>Estimasi Total:</strong> {formatRupiah(Math.round(estimatedNetto * parseNumberFromDots(form.harga_per_kg)))}</div>
+            )}
+            {currentTariff > 0 && (
+              <div><strong>Tarif Timbang:</strong> {formatRupiah(currentTariff)}</div>
             )}
           </div>
         )}

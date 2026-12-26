@@ -6,7 +6,7 @@ from django.contrib.auth.models import Group, User
 from django.test import override_settings
 from rest_framework.test import APITestCase
 
-from .models import CashEntry, UserProfile, Warehouse, WeighingTransaction, WeighingType
+from .models import CancelledTransaction, TareMaster, Unit, CashEntry, UserProfile, Warehouse, WeighingTransaction, WeighingType
 
 
 @override_settings(SECURE_SSL_REDIRECT=False)
@@ -195,3 +195,62 @@ class WeighingTypeAccessTests(APITestCase):
         self.assertEqual(self._names(), ["Sawit"])
         self.assertEqual(self._sync("Pupuk")["failed_count"], 1)
         self.assertEqual(self._sync("Sawit")["synced_count"], 1)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class MasterTareAndCancelTests(APITestCase):
+    def setUp(self):
+        warehouse = Warehouse.objects.create(name="Selatan", code="S")
+        self.operator = User.objects.create_user("op2", password="x")
+        self.operator.groups.add(Group.objects.get(name="Operator"))
+        UserProfile.objects.create(user=self.operator, warehouse=warehouse)
+        self.admin = User.objects.create_user("adm2", password="x")
+        self.admin.groups.add(Group.objects.get(name="Admin"))
+        TareMaster.objects.create(nomor_polisi="DA 1 AA", tara_kg=4000)
+        Unit.objects.create(name="Engkel", tarif_siang=100, tarif_malam=200, tarif_minggu=300)
+        self.client.force_authenticate(self.operator)
+
+    def payload(self, **extra):
+        return {
+            "id": str(uuid.uuid4()), "nomor_polisi": "DA 1 AA", "jenis_timbang": "gross",
+            "berat_kg": "10000.00", "berat_tara_kg": "4000.00", "tare_from_master": True,
+            "unit": "Engkel", "created_at_local": "2026-01-05T08:00:00+08:00",
+            "second_weigh_at": "2026-01-05T08:00:00+08:00", **extra,
+        }
+
+    def sync(self, data):
+        return self.client.post("/api/weighing/sync/", [data], format="json").data
+
+    def test_single_weigh_both_directions(self):
+        incoming = self.payload()
+        outgoing = self.payload(berat_kg="4000.00", berat_tara_kg="10000.00")
+        for data in (incoming, outgoing, incoming):
+            self.assertEqual(self.sync(data)["synced_count"], 1)
+            self.assertEqual(WeighingTransaction.objects.get(pk=data["id"]).berat_bersih_kg, 6000)
+
+    def test_operator_cannot_invent_tare(self):
+        self.assertEqual(self.sync(self.payload(berat_tara_kg="100.00"))["failed_count"], 1)
+        self.assertEqual(self.sync(self.payload(nomor_polisi="XX"))["failed_count"], 1)
+
+    def test_tarif_follows_device_clock(self):
+        for moment, expected in (
+            ("2026-01-05T15:59:00+08:00", 100),
+            ("2026-01-05T16:00:00+08:00", 200),
+            ("2026-01-05T05:59:00+08:00", 200),
+            ("2026-01-04T10:00:00+08:00", 300),
+        ):
+            data = self.payload(second_weigh_at=moment)
+            self.sync(data)
+            self.assertEqual(WeighingTransaction.objects.get(pk=data["id"]).tarif, expected, moment)
+
+    def test_cancel_logs_reason_and_blocks_resend(self):
+        first = self.payload(berat_tara_kg=None, tare_from_master=False)
+        self.sync(first)
+        url = f"/api/weighing/{first['id']}/cancel/"
+        self.assertEqual(self.client.post(url, {"reason": "salah"}).status_code, 403)
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.post(url, {"reason": " "}).status_code, 400)
+        self.assertEqual(self.client.post(url, {"reason": "salah nopol"}).status_code, 204)
+        self.assertEqual(CancelledTransaction.objects.get().reason, "salah nopol")
+        self.assertEqual(self.sync(first)["failed_count"], 1)
+        self.assertFalse(WeighingTransaction.objects.exists())

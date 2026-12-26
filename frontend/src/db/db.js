@@ -59,6 +59,10 @@ if (typeof window !== "undefined") {
     site_profiles: "++id, company_name",
     price_lists: "++id, cargo_name, effective_date",
   });
+
+  db.version(8).stores({
+    tare_masters: "++id, nomor_polisi",
+  });
 } else {
   // Placeholder agar import di SSR tidak crash
   db = {
@@ -71,6 +75,7 @@ if (typeof window !== "undefined") {
     scales: { toArray: async () => [], bulkPut: async () => {}, clear: async () => {}, bulkAdd: async () => {} },
     site_profile: { toArray: async () => [], put: async () => {}, get: async () => null },
     site_profiles: { toArray: async () => [], bulkPut: async () => {}, clear: async () => {}, bulkAdd: async () => {}, delete: async () => {} },
+    tare_masters: { toArray: async () => [], clear: async () => {}, bulkAdd: async () => {} },
     price_lists: { toArray: async () => [], bulkPut: async () => {}, clear: async () => {}, bulkAdd: async () => {}, delete: async () => {} },
   };
 }

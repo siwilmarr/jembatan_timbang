@@ -1,5 +1,6 @@
 "use client";
 import { formatKg } from "../utils/format";
+import { letterhead } from "../utils/letterhead";
 import { loadPrintPrefs } from "../utils/printPrefs";
 import { stockDirection, weighLabels } from "../utils/stock";
 
@@ -56,17 +57,12 @@ export default function PrintReceipt({ transaction, siteProfile }) {
     operator,
     customer_supplier,
     warehouse_name,
-    site_profile_name,
-    site_profile_address,
-    site_profile_phone,
     second_weigh_at,
     tare_from_master,
     tarif,
   } = transaction;
 
-  const companyName = site_profile_name || siteProfile?.company_name || "PT. SARANA SUBUR AGRINDOTAMA";
-  const companyAddress = site_profile_address || siteProfile?.address || "Jl. A. Yani KM 107 Jorong, Kec.Jorong Tanah Laut, Kalimantan Selatan";
-  const companyPhone = site_profile_phone || siteProfile?.phone || "";
+  const kop = letterhead(transaction, siteProfile);
 
   let numGross, numTare;
   if (jenis_timbang === "gross") {
@@ -112,8 +108,9 @@ export default function PrintReceipt({ transaction, siteProfile }) {
     <div className="receipt-print receipt-ticket-half-a4">
       <div className="ticket-border-box ticket-formal-box">
         <div className="ticket-formal-header">
-          <div className="ticket-formal-company">{companyName}</div>
-          <div className="ticket-formal-address">{companyAddress}</div>
+          <div className="ticket-formal-company">{kop.name}</div>
+          <div className="ticket-formal-address">{kop.address}</div>
+          {kop.contact && <div className="ticket-formal-address">{kop.contact}</div>}
           <div className="ticket-formal-rule" />
           <div className="ticket-formal-title">{print.title}</div>
         </div>

@@ -6,7 +6,7 @@ import { startAutoSync } from "../services/syncService";
 import { API_BASE_URL } from "../config/env";
 import { db } from "../db/db";
 import PrintReceipt from "./PrintReceipt";
-import { applyPrintPrefs } from "../utils/printPrefs";
+import { applyPrintPrefs, isCombined } from "../utils/printPrefs";
 import PrintKwitansi from "./PrintKwitansi";
 
 export default function PageWrapper({ children, requireAdmin = false }) {
@@ -56,7 +56,7 @@ export default function PageWrapper({ children, requireAdmin = false }) {
     const loadProfile = async () => {
       try {
         if (typeof window !== "undefined" && db?.site_profile) {
-          const cached = await db.site_profile.get(1);
+          const cached = await db.site_profile.toCollection().first();
           if (cached) setSiteProfile(cached);
         }
         const res = await fetch(`${API_BASE_URL}/site-profile/`, {
@@ -127,6 +127,8 @@ export default function PageWrapper({ children, requireAdmin = false }) {
       window.removeEventListener("afterprint", handleAfterPrint);
     };
   }, []);
+
+  const combinedSheet = printTx != null && isCombined();
 
   const handleLogout = () => {
     if (!navigator.onLine && !window.confirm("Sedang offline. Setelah keluar, Anda tidak bisa masuk lagi sampai ada internet. Tetap keluar?")) return;
@@ -309,10 +311,11 @@ export default function PageWrapper({ children, requireAdmin = false }) {
         {/* Area Konten Utama */}
         <main className="main-content">{children}</main>
       </div>
-      {printMode === "ticket" && (
+      {(printMode === "ticket" || combinedSheet) && (
         <PrintReceipt transaction={printTx} siteProfile={siteProfile} />
       )}
-      {printMode === "kwitansi" && (
+      {/* Di lembar gabungan, kuitansi ikut tercetak setelah timbangan selesai. */}
+      {(printMode === "kwitansi" || (combinedSheet && printTx?.berat_bersih_kg != null)) && (
         <PrintKwitansi transaction={printTx} siteProfile={siteProfile} />
       )}
     </>

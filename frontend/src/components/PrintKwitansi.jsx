@@ -1,5 +1,6 @@
 "use client";
 import { formatNumber } from "../utils/format";
+import { letterhead } from "../utils/letterhead";
 import { loadPrintPrefs } from "../utils/printPrefs";
 import { STOCK_LABELS, stockDirection } from "../utils/stock";
 
@@ -58,14 +59,9 @@ export default function PrintKwitansi({ transaction, siteProfile }) {
     customer_supplier,
     harga_per_kg,
     total_harga,
-    site_profile_name,
-    site_profile_address,
-    site_profile_phone,
-    site_profile_npwp,
   } = transaction;
 
-  const companyName = site_profile_name || siteProfile?.company_name || "CV. Berkah Bangun Property";
-  const companyAddress = site_profile_address || siteProfile?.address || "Loading Ramp Berkah 01";
+  const kop = letterhead(transaction, siteProfile);
 
   const numHargaKg = Number(harga_per_kg) || 0;
   const numTotalHarga = Number(total_harga) || 0;
@@ -108,9 +104,12 @@ export default function PrintKwitansi({ transaction, siteProfile }) {
           </div>
 
           <div className="kuitansi-header__company">
-            <div className="kuitansi-header__company-name">{companyName}</div>
-            {companyAddress && (
-              <div className="kuitansi-header__company-sub">{companyAddress}</div>
+            <div className="kuitansi-header__company-name">{kop.name}</div>
+            {kop.address && (
+              <div className="kuitansi-header__company-sub">{kop.address}</div>
+            )}
+            {kop.contact && (
+              <div className="kuitansi-header__company-sub">{kop.contact}</div>
             )}
           </div>
         </div>

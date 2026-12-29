@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { DEFAULT_PRINT, PAPERS, loadPrintPrefs, savePrintPrefs } from "../utils/printPrefs";
+import { DEFAULT_PRINT, PAPERS, findPaper, loadPrintPrefs, savePrintPrefs } from "../utils/printPrefs";
 
 const TEXTS = [
   ["title", "Judul bukti timbang"],
@@ -44,7 +44,7 @@ export default function PrintSettings() {
 
   return (
     <>
-      <h2 className="appearance__heading">Cetakan (kertas PRS)</h2>
+      <h2 className="appearance__heading">Cetakan</h2>
 
       <fieldset className="appearance__row">
         <legend>Ukuran kertas</legend>
@@ -52,12 +52,37 @@ export default function PrintSettings() {
         <div className="appearance__options">
           {PAPERS.map(([value, text]) => (
             <label key={value} className="appearance__option">
-              <input type="radio" name="paper" checked={prefs.paper === value} onChange={() => update("paper", value)} />
+              <input type="radio" name="paper" checked={prefs.paper === value} onChange={() => {
+                // Tiap kertas punya margin bawaan sendiri.
+                const [, , , , marginTop, marginSide] = findPaper(value);
+                save({ ...prefs, paper: value, marginTop, marginSide });
+              }} />
               <span>{text}</span>
             </label>
           ))}
         </div>
       </fieldset>
+
+      {prefs.paper === "custom" && (
+        <fieldset className="appearance__row">
+          <legend>Ukuran sendiri (mm)</legend>
+          <p>Ukur kertas yang dipakai. Isi cetakan diperkecil kalau kertasnya kurang besar.</p>
+          <div className="appearance__fields">
+            <label>
+              Lebar
+              <input type="number" min="80" max="420" value={prefs.customWidth} onChange={(e) => update("customWidth", e.target.value)} />
+            </label>
+            <label>
+              Panjang
+              <input type="number" min="70" max="600" value={prefs.customHeight} onChange={(e) => update("customHeight", e.target.value)} />
+            </label>
+          </div>
+          <label className="appearance__option">
+            <input type="checkbox" checked={prefs.customCombine} onChange={(e) => update("customCombine", e.target.checked)} />
+            <span>Bukti timbang dan kuitansi dalam satu lembar</span>
+          </label>
+        </fieldset>
+      )}
 
       <fieldset className="appearance__row">
         <legend>Margin (mm)</legend>

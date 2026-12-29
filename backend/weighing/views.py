@@ -5,6 +5,7 @@ from django.db.models import Count, F, ProtectedError, Q, Sum
 from django.utils.dateparse import parse_date
 
 from rest_framework import viewsets, status
+from rest_framework.views import APIView
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -55,6 +56,37 @@ from .permissions import (
 
 
 logger = logging.getLogger(__name__)
+
+
+class ChangePasswordView(APIView):
+    """POST /api/change-password/ : user mengganti password miliknya sendiri."""
+
+    permission_classes = [IsAuthenticated]
+    MIN_LENGTH = 6
+
+    def post(self, request):
+        user = request.user
+        old = str(request.data.get("old_password", ""))
+        new = str(request.data.get("new_password", ""))
+        if not user.check_password(old):
+            return Response({"detail": "Password lama salah."}, status=status.HTTP_400_BAD_REQUEST)
+        if len(new) < self.MIN_LENGTH:
+            return Response(
+                {"detail": f"Password baru minimal {self.MIN_LENGTH} karakter."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if new == old:
+            return Response(
+                {"detail": "Password baru harus berbeda dari password lama."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        with transaction.atomic():
+            user.set_password(new)
+            user.save(update_fields=["password"])
+            # Token lama dibuang supaya perangkat lain harus masuk lagi.
+            Token.objects.filter(user=user).delete()
+            token = Token.objects.create(user=user)
+        return Response({"token": token.key})
 
 
 class CustomObtainAuthToken(ObtainAuthToken):
@@ -448,7 +480,6 @@ class WeighingScaleViewSet(viewsets.ModelViewSet):
 
 import os
 import json
-from rest_framework.views import APIView
 from django.conf import settings
 from django.db import connections
 

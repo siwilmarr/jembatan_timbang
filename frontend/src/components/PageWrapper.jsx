@@ -6,6 +6,7 @@ import { startAutoSync } from "../services/syncService";
 import { API_BASE_URL } from "../config/env";
 import { db } from "../db/db";
 import PrintReceipt from "./PrintReceipt";
+import ChangePasswordDialog from "./ChangePasswordDialog";
 import { refreshSigners } from "../utils/signers";
 import { applyPrintPrefs, isCombined } from "../utils/printPrefs";
 import PrintKwitansi from "./PrintKwitansi";
@@ -20,6 +21,7 @@ export default function PageWrapper({ children, requireAdmin = false }) {
   const [printMode, setPrintMode] = useState("ticket"); // 'ticket' | 'kwitansi'
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isAdminMenuExpanded, setIsAdminMenuExpanded] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [siteProfile, setSiteProfile] = useState(null);
 
   useEffect(() => {
@@ -311,6 +313,9 @@ export default function PageWrapper({ children, requireAdmin = false }) {
                 )}
               </div>
             </div>
+            <button type="button" onClick={() => { setShowPassword(true); setIsSidebarOpen(false); }} className="btn-sidebar-password">
+              Ubah Password
+            </button>
             <button type="button" onClick={handleLogout} className="btn-sidebar-logout">
               Keluar
             </button>
@@ -320,6 +325,7 @@ export default function PageWrapper({ children, requireAdmin = false }) {
         {/* Area Konten Utama */}
         <main className="main-content">{children}</main>
       </div>
+      {showPassword && <ChangePasswordDialog onClose={() => setShowPassword(false)} />}
       {(printMode === "ticket" || combinedSheet) && (
         <PrintReceipt transaction={printTx} siteProfile={siteProfile} />
       )}

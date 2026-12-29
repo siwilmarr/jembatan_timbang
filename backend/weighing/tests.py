@@ -3,6 +3,7 @@ from unittest import mock
 
 from django.conf import settings
 from django.contrib.auth.models import Group, User
+from rest_framework.authtoken.models import Token
 from django.test import override_settings
 from rest_framework.test import APITestCase
 
@@ -264,3 +265,20 @@ class MasterTareAndCancelTests(APITestCase):
         self.assertEqual(self.client.patch(url, data).status_code, 200)
         warehouse.refresh_from_db()
         self.assertEqual((warehouse.checker_name, warehouse.checker_title), ("Budi", "Mandor"))
+
+    def test_user_changes_own_password(self):
+        self.operator.set_password("lama-sekali")
+        self.operator.save()
+        old_token = Token.objects.create(user=self.operator).key
+        url = "/api/change-password/"
+        for data in (
+            {"old_password": "salah", "new_password": "baru-sekali"},
+            {"old_password": "lama-sekali", "new_password": "abc"},
+            {"old_password": "lama-sekali", "new_password": "lama-sekali"},
+        ):
+            self.assertEqual(self.client.post(url, data).status_code, 400, data)
+        response = self.client.post(url, {"old_password": "lama-sekali", "new_password": "baru-sekali"})
+        self.assertEqual(response.status_code, 200)
+        self.assertNotEqual(response.data["token"], old_token)
+        self.operator.refresh_from_db()
+        self.assertTrue(self.operator.check_password("baru-sekali"))

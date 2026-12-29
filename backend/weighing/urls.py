@@ -3,6 +3,7 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     WeighingTransactionViewSet,
     CustomObtainAuthToken,
+    ChangePasswordView,
     WarehouseViewSet,
     DestinationViewSet,
     CargoViewSet,
@@ -39,6 +40,7 @@ router.register(r"tare-masters", TareMasterViewSet, basename="tare-master")
 
 urlpatterns = [
     path("login/", CustomObtainAuthToken.as_view(), name="login"),
+    path("change-password/", ChangePasswordView.as_view(), name="change-password"),
     path("db-config/", DatabaseConfigView.as_view(), name="db-config"),
     path("site-profile/", SiteProfileView.as_view(), name="site-profile"),
 ] + router.urls

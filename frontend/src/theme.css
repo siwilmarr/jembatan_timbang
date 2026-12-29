@@ -40,6 +40,12 @@
   #root .user-profile { padding: 0.25rem 0.5rem; background: none; border: 0; gap: 0.5rem; }
   #root .user-profile__avatar { width: 2rem; height: 2rem; background: #2b4058; box-shadow: none; font-size: 0.8rem; }
   #root :is(.user-profile__role, .user-profile__warehouse) { color: #c3cfdc; }
+  #root .btn-sidebar-password { width: 100%; padding: 0.45rem; margin-bottom: 0.35rem; background: transparent; color: #cbd5e1; border: 0; border-radius: var(--radius); font: inherit; font-weight: 600; cursor: pointer; }
+  #root .btn-sidebar-password:hover { background: #2b4058; color: #fff; }
+  #root .password-dialog { max-width: 360px; }
+  #root .password-dialog .modal-form { display: flex; flex-direction: column; gap: 0.6rem; }
+  #root .password-dialog .password-dialog__show { flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 0.4rem; }
+  #root .password-dialog__show input { flex: none; width: 1rem; height: 1rem; margin: 0; }
   #root .btn-sidebar-logout { padding: 0.45rem; background: transparent; color: #fca5a5; }
   #root .btn-sidebar-logout:hover { background: #b91c1c; color: #fff; }
 

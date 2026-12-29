@@ -87,6 +87,8 @@ export default function AdminPanel({ userRole = [] }) {
     id: null,
     name: "",
     code: "",
+    checker_title: "",
+    checker_name: "",
   });
 
   const [destinationForm, setDestinationForm] = useState({
@@ -322,13 +324,19 @@ export default function AdminPanel({ userRole = [] }) {
       const res = await fetch(url, {
         method,
         headers,
-        body: JSON.stringify({ name: warehouseForm.name, code: warehouseForm.code }),
+        body: JSON.stringify({
+          name: warehouseForm.name,
+          code: warehouseForm.code,
+          checker_title: warehouseForm.checker_title,
+          checker_name: warehouseForm.checker_name,
+        }),
       });
 
       if (!res.ok) throw new Error("Gagal menyimpan data warehouse.");
 
       setSuccess(isEdit ? "Warehouse berhasil diperbarui." : "Warehouse berhasil ditambahkan.");
-      setWarehouseForm({ id: null, name: "", code: "" });
+      setWarehouseForm({ id: null, name: "", code: "", checker_title: "", checker_name: "" });
+      window.dispatchEvent(new Event("warehouses_updated"));
       fetchData();
     } catch (err) {
       setError(err.message);
@@ -1040,10 +1048,30 @@ export default function AdminPanel({ userRole = [] }) {
                 placeholder="misal: WH-UTARA"
               />
             </label>
+            <label>
+              Nama tanda tangan ketiga
+              <input
+                type="text"
+                maxLength={100}
+                value={warehouseForm.checker_name}
+                onChange={(e) => setWarehouseForm({ ...warehouseForm, checker_name: e.target.value })}
+                placeholder="Kosong: ikut pengaturan cetakan"
+              />
+            </label>
+            <label>
+              Jabatan tanda tangan ketiga
+              <input
+                type="text"
+                maxLength={50}
+                value={warehouseForm.checker_title}
+                onChange={(e) => setWarehouseForm({ ...warehouseForm, checker_title: e.target.value })}
+                placeholder="misal: Checker"
+              />
+            </label>
             <div style={{ display: "flex", gap: "0.5rem", marginTop: "1rem" }}>
               <button type="submit" className="btn-primary" style={{ flex: 1 }}>Simpan</button>
               {warehouseForm.id && (
-                <button type="button" className="btn-secondary" onClick={() => setWarehouseForm({ id: null, name: "", code: "" })}>
+                <button type="button" className="btn-secondary" onClick={() => setWarehouseForm({ id: null, name: "", code: "", checker_title: "", checker_name: "" })}>
                   Batal
                 </button>
               )}
@@ -1057,6 +1085,7 @@ export default function AdminPanel({ userRole = [] }) {
                 <tr>
                   <th>Nama Gudang</th>
                   <th>Kode Gudang</th>
+                  <th>Tanda Tangan Ketiga</th>
                   <th>Aksi</th>
                 </tr>
               </thead>
@@ -1065,12 +1094,19 @@ export default function AdminPanel({ userRole = [] }) {
                   <tr key={w.id}>
                     <td className="font-semibold">{w.name}</td>
                     <td>{w.code || "-"}</td>
+                    <td>{w.checker_name ? `${w.checker_name}${w.checker_title ? ` (${w.checker_title})` : ""}` : "-"}</td>
                     <td>
                       <div className="table-actions">
                         <button
                           type="button"
                           className="btn-table-edit"
-                          onClick={() => setWarehouseForm({ id: w.id, name: w.name, code: w.code || "" })}
+                          onClick={() => setWarehouseForm({
+                            id: w.id,
+                            name: w.name,
+                            code: w.code || "",
+                            checker_title: w.checker_title || "",
+                            checker_name: w.checker_name || "",
+                          })}
                         >
                           Edit
                         </button>

@@ -17,6 +17,8 @@ function sampleTransaction() {
   const now = new Date().toISOString();
   return {
     id: 1,
+    // Contoh memakai gudang akun ini supaya tanda tangannya ikut terlihat.
+    warehouse_id: JSON.parse(localStorage.getItem("user_info") || "null")?.warehouse_id,
     nomor_polisi: "CONTOH",
     nama_driver: "Nama Sopir",
     jenis_muatan: "Material",
@@ -101,7 +103,7 @@ export default function PrintSettings() {
 
       <fieldset className="appearance__row">
         <legend>Isi cetakan</legend>
-        <p>Nama dan alamat perusahaan diatur di Profil Perusahaan.</p>
+        <p>Nama dan alamat perusahaan diatur di Profil Perusahaan. Tanda tangan ketiga di sini hanya dipakai kalau gudangnya belum punya, di Kelola Gudang.</p>
         <div className="appearance__fields">
           {TEXTS.map(([key, text]) => (
             <label key={key}>

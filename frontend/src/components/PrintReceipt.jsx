@@ -1,5 +1,6 @@
 "use client";
 import { formatKg } from "../utils/format";
+import { signerFor } from "../utils/signers";
 import { letterhead } from "../utils/letterhead";
 import { loadPrintPrefs } from "../utils/printPrefs";
 import { stockDirection, weighLabels } from "../utils/stock";
@@ -36,6 +37,7 @@ function formatTanggalCetak(dateStr) {
 export default function PrintReceipt({ transaction, siteProfile }) {
   if (!transaction) return null;
   const print = loadPrintPrefs();
+  const signer = signerFor(transaction, print);
 
   const {
     id,
@@ -186,9 +188,9 @@ export default function PrintReceipt({ transaction, siteProfile }) {
             </div>
 
             <div className="ticket-formal-signature-box">
-              <span className="ticket-formal-signature-label">{print.checkerTitle}</span>
+              <span className="ticket-formal-signature-label">{signer.title}</span>
               <div className="ticket-formal-signature-line" />
-              <span className="ticket-formal-signature-name">({print.checkerName || "          "})</span>
+              <span className="ticket-formal-signature-name">({signer.name || "          "})</span>
             </div>
           </div>
         </div>

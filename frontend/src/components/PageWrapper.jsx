@@ -6,6 +6,7 @@ import { startAutoSync } from "../services/syncService";
 import { API_BASE_URL } from "../config/env";
 import { db } from "../db/db";
 import PrintReceipt from "./PrintReceipt";
+import { refreshSigners } from "../utils/signers";
 import { applyPrintPrefs, isCombined } from "../utils/printPrefs";
 import PrintKwitansi from "./PrintKwitansi";
 
@@ -85,6 +86,14 @@ export default function PageWrapper({ children, requireAdmin = false }) {
     return () => {
       window.removeEventListener("site_profile_updated", handleProfileUpdate);
     };
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    const refresh = () => refreshSigners(token);
+    refresh();
+    window.addEventListener("warehouses_updated", refresh);
+    return () => window.removeEventListener("warehouses_updated", refresh);
   }, [token]);
 
   useEffect(() => {

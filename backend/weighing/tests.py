@@ -254,3 +254,13 @@ class MasterTareAndCancelTests(APITestCase):
         self.assertEqual(CancelledTransaction.objects.get().reason, "salah nopol")
         self.assertEqual(self.sync(first)["failed_count"], 1)
         self.assertFalse(WeighingTransaction.objects.exists())
+
+    def test_only_admin_sets_warehouse_signer(self):
+        warehouse = Warehouse.objects.create(name="Gudang TTD", code="TTD")
+        url = f"/api/warehouses/{warehouse.pk}/"
+        data = {"checker_name": "<b>Budi</b>", "checker_title": "Mandor"}
+        self.assertEqual(self.client.patch(url, data).status_code, 403)
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.patch(url, data).status_code, 200)
+        warehouse.refresh_from_db()
+        self.assertEqual((warehouse.checker_name, warehouse.checker_title), ("Budi", "Mandor"))

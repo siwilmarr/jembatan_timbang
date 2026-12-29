@@ -46,12 +46,18 @@ class WeighingScaleSerializer(serializers.ModelSerializer):
 class WarehouseSerializer(serializers.ModelSerializer):
     class Meta:
         model = Warehouse
-        fields = ["id", "name", "code"]
+        fields = ["id", "name", "code", "checker_title", "checker_name"]
 
     def validate_name(self, value):
         return strip_tags(value).strip() if value else value
 
     def validate_code(self, value):
+        return strip_tags(value).strip() if value else value
+
+    def validate_checker_title(self, value):
+        return strip_tags(value).strip() if value else value
+
+    def validate_checker_name(self, value):
         return strip_tags(value).strip() if value else value
 
 

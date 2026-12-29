@@ -115,7 +115,7 @@ export default function CashEntries({ entries, warehouses, defaultWarehouse, tok
               <th>Tanggal</th>
               <th>Jenis</th>
               <th>Kategori</th>
-              <th>Keterangan</th>
+              <th>Catatan</th>
               <th>Gudang</th>
               <th>Jumlah</th>
               <th>Aksi</th>
@@ -162,14 +162,15 @@ export default function CashEntries({ entries, warehouses, defaultWarehouse, tok
                 Tanggal
                 <input type="date" value={form.date} onChange={setField("date")} required />
               </label>
-              <label>
-                Jenis
-                <select value={form.entry_type} onChange={setType}>
-                  <option value="out">Pengeluaran</option>
-                  <option value="in">Pemasukan</option>
-                  <option value="transfer">Transfer antar gudang</option>
-                </select>
-              </label>
+              <fieldset className="segmented">
+                <legend>Jenis</legend>
+                {[["in", "Masuk"], ["out", "Keluar"], ["transfer", "Transfer"]].map(([value, label]) => (
+                  <label key={value} className={`segmented__item segmented__item--${value}`}>
+                    <input type="radio" name="entry_type" value={value} checked={form.entry_type === value} onChange={setType} />
+                    {label}
+                  </label>
+                ))}
+              </fieldset>
               <label>
                 {form.entry_type === "transfer" ? "Dari Gudang" : "Gudang"}
                 <select value={form.warehouse} onChange={setField("warehouse")} required>
@@ -206,9 +207,9 @@ export default function CashEntries({ entries, warehouses, defaultWarehouse, tok
                   required
                 />
               </label>
-              <label>
-                Keterangan
-                <input value={form.description} onChange={setField("description")} maxLength={255} />
+              <label className="cash-note">
+                Catatan
+                <textarea rows={3} value={form.description} onChange={setField("description")} maxLength={255} />
               </label>
               <div className="modal-actions">
                 <button type="button" className="btn-secondary" onClick={() => setForm(null)}>Batal</button>

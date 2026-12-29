@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { DEFAULT_PRINT, PAPERS, findPaper, loadPrintPrefs, savePrintPrefs } from "../utils/printPrefs";
+import { DEFAULT_PRINT, FONTS, PAPERS, loadPrintPrefs, paperMargins, savePrintPrefs } from "../utils/printPrefs";
 
 const TEXTS = [
   ["title", "Judul bukti timbang"],
@@ -10,6 +10,13 @@ const TEXTS = [
   ["note", "Catatan di bawah tiket"],
   ["receiptSigner", "Nama penerima di kuitansi"],
   ["receiptCode", "Kode pada nomor kuitansi"],
+];
+
+const MARGINS = [
+  ["marginTop", "Atas"],
+  ["marginBottom", "Bawah"],
+  ["marginLeft", "Kiri"],
+  ["marginRight", "Kanan"],
 ];
 
 // Data contoh untuk menyetel posisi kertas, tidak disimpan ke mana pun.
@@ -52,14 +59,16 @@ export default function PrintSettings() {
         <legend>Ukuran kertas</legend>
         <p>Samakan dengan ukuran kertas yang dipilih di pengaturan printer.</p>
         <div className="appearance__options">
-          {PAPERS.map(([value, text]) => (
-            <label key={value} className="appearance__option">
-              <input type="radio" name="paper" checked={prefs.paper === value} onChange={() => {
+          {PAPERS.map(({ id, label }) => (
+            <label key={id} className="appearance__option">
+              <input
+                type="radio"
+                name="paper"
+                checked={prefs.paper === id}
                 // Tiap kertas punya margin bawaan sendiri.
-                const [, , , , marginTop, marginSide] = findPaper(value);
-                save({ ...prefs, paper: value, marginTop, marginSide });
-              }} />
-              <span>{text}</span>
+                onChange={() => save({ ...prefs, paper: id, ...paperMargins(id) })}
+              />
+              <span>{label}</span>
             </label>
           ))}
         </div>
@@ -88,15 +97,31 @@ export default function PrintSettings() {
 
       <fieldset className="appearance__row">
         <legend>Margin (mm)</legend>
-        <p>Geser kalau cetakan tidak pas di kertas.</p>
+        <p>Atas terpotong: besarkan margin atas. Kanan terpotong: besarkan margin kanan.</p>
+        <div className="appearance__fields">
+          {MARGINS.map(([key, text]) => (
+            <label key={key}>
+              {text}
+              <input type="number" min="0" max="60" value={prefs[key]} onChange={(e) => update(key, e.target.value)} />
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset className="appearance__row">
+        <legend>Font cetakan</legend>
+        <p>Pilih dari daftar atau ketik nama font yang terpasang di komputer ini.</p>
         <div className="appearance__fields">
           <label>
-            Atas dan bawah
-            <input type="number" min="0" max="15" value={prefs.marginTop} onChange={(e) => update("marginTop", e.target.value)} />
+            Nama font
+            <input type="text" maxLength={60} value={prefs.font} onChange={(e) => update("font", e.target.value)} />
           </label>
           <label>
-            Kiri dan kanan
-            <input type="number" min="0" max="30" value={prefs.marginSide} onChange={(e) => update("marginSide", e.target.value)} />
+            Daftar font
+            <select value={FONTS.includes(prefs.font) ? prefs.font : ""} onChange={(e) => e.target.value && update("font", e.target.value)}>
+              <option value="">Font lain</option>
+              {FONTS.map((font) => <option key={font} value={font}>{font}</option>)}
+            </select>
           </label>
         </div>
       </fieldset>

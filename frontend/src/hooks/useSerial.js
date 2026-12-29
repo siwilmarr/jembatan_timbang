@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import CasSimulator from "../simulator/CasSimulator";
 
 import { APP_MODE } from "../config/env";
+import { parseStxFrame } from "../utils/stxFrame.mjs";
 const MAX_DEBUG_ENTRIES = 50;
 const SERIAL_CONNECTION_EVENT = "serial-connection-state";
 const LAST_PORT_STORAGE_KEY = "jembatan_timbang_last_port";
@@ -518,6 +519,19 @@ export function useSerial() {
   };
 
   function parseFrame(frame) {
+    // Bingkai STX..ETX ber-checksum dikenali apa pun tipe indikatornya.
+    const stxWeight = parseStxFrame(frame);
+    if (stxWeight !== null) {
+      pushDebugLog("success", `(format STX) berat=${stxWeight}`);
+      updateWeight(stxWeight, null, "GS");
+      return;
+    }
+    // Potongan atau checksum salah jangan ditebak oleh format lain.
+    if (frame.endsWith("\x03") && !/kg/i.test(frame)) {
+      pushDebugLog("warn", `Bingkai STX tidak utuh atau checksum salah: ${JSON.stringify(frame)}`);
+      return;
+    }
+
     // Hanya coba format detail jika tipe indikator CAS
     if (indicatorTypeRef.current === "CAS") {
       let match = frame.match(DETAILED_REGEX);
@@ -580,12 +594,8 @@ export function useSerial() {
       const lfIndex = bufferRef.current.indexOf("\n");
       const crIndex = bufferRef.current.indexOf("\r");
 
-      let endIndex = -1;
-      if (lfIndex !== -1 && crIndex !== -1) {
-        endIndex = Math.min(lfIndex, crIndex);
-      } else {
-        endIndex = lfIndex !== -1 ? lfIndex : crIndex;
-      }
+      const found = [lfIndex, crIndex, bufferRef.current.indexOf("\x03")].filter((i) => i !== -1);
+      const endIndex = found.length ? Math.min(...found) : -1;
 
       if (endIndex === -1) {
         // Cegah buffer membengkak jika data masuk tanpa pemisah baris (mis. salah baud rate)

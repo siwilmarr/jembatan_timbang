@@ -17,7 +17,7 @@ export const PAPERS = [
 
 export const FONTS = ["Courier New", "Arial", "Tahoma", "Verdana", "Times New Roman"];
 
-export const findPaper = (id) => PAPERS.find((paper) => paper.id === id) || PAPERS[0];
+export const findPaper = (id) => PAPERS.find((paper) => paper.id === id) || PAPERS[1];
 
 export const paperMargins = (id) => {
   const { top, bottom, left, right } = findPaper(id);
@@ -25,14 +25,14 @@ export const paperMargins = (id) => {
 };
 
 export const DEFAULT_PRINT = {
-  paper: "a4",
-  ...paperMargins("a4"),
+  paper: "penuh",
+  ...paperMargins("penuh"),
   font: "Courier New",
   customWidth: 210,
   customHeight: 297,
   customCombine: true,
   title: "BUKTI PENIMBANGAN",
-  note: "",
+  kopNote: "Hati-Hati...Patuhi Rambu Lalu Lintas...",
   checkerTitle: "Checker",
   checkerName: "DANAR",
   showTarif: true,
@@ -78,29 +78,38 @@ export function printPageCss(prefs = loadPrintPrefs()) {
   const usable = height - top - bottom;
   // Nama font diketik pengguna: buang karakter yang bisa merusak CSS.
   const font = String(prefs.font || "").replace(/[^\w .-]/g, "").trim() || "Courier New";
-  const base = `@page { size: ${size}; margin: ${top}mm ${right}mm ${bottom}mm ${left}mm; }
-  .receipt-print, .receipt-print * { font-family: "${font}", "Courier New", monospace !important; }`;
+  // Margin halaman 0 dan margin kita jadi padding, supaya tetap berlaku walau dialog cetak
+  // browser disetel "Margin: None" atau printer mengabaikan margin halaman.
+  const base = `@page { size: ${size}; margin: 0; }
+  html, body { margin: 0 !important; padding: 0 !important; min-height: 0 !important; }
+  .receipt-print, .receipt-print * { font-family: "${font}", "Courier New", monospace !important; }
+  .receipt-print { position: static !important; box-sizing: border-box !important; padding: ${top}mm ${right}mm ${bottom}mm ${left}mm !important; overflow: hidden; break-inside: avoid; }`;
   // Isi dirancang selebar 188 mm; area yang lebih sempit diperkecil.
   const narrow = Math.min(1, (width - left - right) / 188);
+  const boxes = ".receipt-print .ticket-border-box, .receipt-print .kuitansi-border-box";
 
   if (isCombined(prefs)) {
-    const part = (usable - 2) / 2;
-    const zoom = Math.min(narrow, part / 136.5).toFixed(3);
+    // Tiap bagian tepat setengah kertas, jadi batasnya jatuh di perforasi tengah.
+    const part = height / 2;
+    const area = part - top - bottom;
+    const zoom = Math.min(narrow, area / 125).toFixed(3);
+    // Kertas continuous sudah berperforasi; garis potong hanya untuk kertas polos.
+    const line = paper.id === "penuh" ? "" : ".receipt-print + .receipt-print { border-top: 1px dashed #000 !important; }";
     return `@media print {
   ${base}
-  .receipt-print { position: static !important; zoom: ${zoom}; height: ${(part / zoom).toFixed(1)}mm !important; overflow: hidden; break-inside: avoid; }
-  .receipt-print + .receipt-print { border-top: 1px dashed #000 !important; }
-  .receipt-print .ticket-border-box, .receipt-print .kuitansi-border-box { min-height: ${((part - 2) / zoom).toFixed(1)}mm; }
+  .receipt-print { height: ${part}mm !important; }
+  .receipt-print + .receipt-print { height: ${part - 0.5}mm !important; }
+  ${line}
+  ${boxes} { zoom: ${zoom}; min-height: ${((area - 1) / zoom).toFixed(1)}mm; }
 }`;
   }
 
   const preset = paper.id === "sepertiga" ? 0.64 : 1;
   const zoom = Math.min(narrow, custom ? usable / 128 : preset).toFixed(3);
-  const box = (Math.min(usable / 25.4 - 0.02, 5.26) / zoom).toFixed(2);
+  const box = (Math.min(usable - 1, 133) / zoom).toFixed(1);
   return `@media print {
   ${base}
-  .receipt-print { zoom: ${zoom}; }
-  .receipt-print .ticket-border-box, .receipt-print .kuitansi-border-box { min-height: ${box}in; }
+  ${boxes} { zoom: ${zoom}; min-height: ${box}mm; }
 }`;
 }
 

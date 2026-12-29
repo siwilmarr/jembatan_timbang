@@ -35,10 +35,12 @@ export default function DebugPanel({
     isConnected,
 }) {
     const [open, setOpen] = useState(false);
-    const logEndRef = useRef(null);
+    const logBodyRef = useRef(null);
 
     useEffect(() => {
-        if (open) logEndRef.current?.scrollIntoView({ behavior: "smooth" });
+        // Hanya kotak log yang digulung; scrollIntoView ikut menggulung halaman.
+        const body = logBodyRef.current;
+        if (body) body.scrollTop = body.scrollHeight;
     }, [debugLog, open]);
 
     return (
@@ -74,7 +76,7 @@ export default function DebugPanel({
                             Bersihkan log
                         </button>
                     </div>
-                    <div className="debug-panel__log-body">
+                    <div className="debug-panel__log-body" ref={logBodyRef}>
                         {debugLog.length === 0 && (
                             <p className="debug-panel__empty">
                                 Belum ada data. Klik "Hubungkan Timbangan" lalu perhatikan
@@ -86,7 +88,6 @@ export default function DebugPanel({
                                 <span className="debug-panel__log-time">[{entry.time}]</span> {entry.text}
                             </div>
                         ))}
-                        <div ref={logEndRef} />
                     </div>
                 </div>
             )}

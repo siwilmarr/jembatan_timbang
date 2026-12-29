@@ -134,7 +134,12 @@ export function useSerial() {
 
   const [debugLog, setDebugLog] = useState([]);
 
+  // Indikator mengirim bingkai yang sama belasan kali per detik; jangan dicatat semua.
+  const quietRef = useRef(false);
+  const lastLogRef = useRef({ text: "", at: 0 });
+
   const pushDebugLog = useCallback((type, text) => {
+    if (quietRef.current) return;
     setDebugLog((prev) => {
       const entry = { time: new Date().toLocaleTimeString("id-ID"), type, text };
       const next = [...prev, entry];
@@ -151,6 +156,9 @@ export function useSerial() {
   // Setelah error baca, sisa bingkai yang terpotong tidak boleh dianggap berat.
   const skipFrameRef = useRef(false);
   const errorLoggedAtRef = useRef(0);
+  // Error beruntun tanpa satu pun bingkai utuh: setelan parity/data bits salah.
+  const errorStreakRef = useRef(0);
+  const fallback8N1Ref = useRef(false);
   const stableTimerRef = useRef(null);
   const lastWeightRef = useRef(null);
   const simulateTimerRef = useRef(null);
@@ -239,6 +247,12 @@ export function useSerial() {
     indicatorTypeRef.current = indicator_type;
     optionsRef.current = options;
 
+    // Klik user mulai lagi dari setelan tersimpan.
+    if (!auto) fallback8N1Ref.current = false;
+    const serial = fallback8N1Ref.current
+      ? { baudRate, dataBits: 8, stopBits: 1, parity: "none" }
+      : { baudRate, dataBits, stopBits, parity };
+
     if (APP_MODE === "demo") {
       connectSimulated();
       return;
@@ -275,8 +289,8 @@ export function useSerial() {
         await sleep(300);
       }
 
-      pushDebugLog("info", `Membuka port (${baudRate} baud, ${dataBits}${parity[0].toUpperCase()}${stopBits})...`);
-      await openWithRetry(port, { baudRate, dataBits, stopBits, parity }, auto ? [0] : OPEN_ATTEMPT_DELAYS_MS);
+      pushDebugLog("info", `Membuka port (${serial.baudRate} baud, ${serial.dataBits}${serial.parity[0].toUpperCase()}${serial.stopBits})...`);
+      await openWithRetry(port, serial, auto ? [0] : OPEN_ATTEMPT_DELAYS_MS);
 
       if (!mountedRef.current) {
         await port.close().catch(() => {});
@@ -293,7 +307,9 @@ export function useSerial() {
       zeroOffsetRef.current = 0;
       setTareWeight(0);
       pushDebugLog("info", "Port terbuka. Menunggu data masuk dari alat...");
-      readDoneRef.current = readLoop(port);
+      errorStreakRef.current = 0;
+      const is8N1 = serial.dataBits === 8 && serial.parity === "none" && serial.stopBits === 1;
+      readDoneRef.current = readLoop(port, is8N1);
     } catch (err) {
       const friendlyMessage = formatSerialError(err);
       pushDebugLog("error", `Gagal membuka port: ${err?.message || friendlyMessage}`);
@@ -475,7 +491,16 @@ export function useSerial() {
     };
   }, [releasePort]);
 
-  const readLoop = async (port) => {
+  // 8N1 tidak memeriksa parity, dan bit ke-8 dibuang saat dibaca, jadi indikator
+  // 7E1, 7O1, maupun 8N1 sama-sama terbaca.
+  const switchTo8N1 = async () => {
+    pushDebugLog("warn", "Setelan tersimpan terus error, pindah otomatis ke 8N1. Perbaiki di Panel Admin, menu Alat Timbangan.");
+    fallback8N1Ref.current = true;
+    await releasePort();
+    connectRef.current?.(optionsRef.current, false, { auto: true });
+  };
+
+  const readLoop = async (port, is8N1) => {
     let readFailed = false;
     skipFrameRef.current = false;
 
@@ -484,11 +509,12 @@ export function useSerial() {
         isCurrent: () => portRef.current === port,
         onReader: (reader) => { readerRef.current = reader; },
         onText: (chunkText) => {
-          pushDebugLog("raw", JSON.stringify(chunkText));
           bufferRef.current += chunkText;
           processBuffer();
         },
         onError: (err) => {
+          errorStreakRef.current += 1;
+          if (errorStreakRef.current === 5 && !is8N1) setTimeout(switchTo8N1, 0);
           bufferRef.current = "";
           skipFrameRef.current = true;
           // Berat lama jangan sampai terkunci sebagai berat stabil.
@@ -605,6 +631,11 @@ export function useSerial() {
       const endIndex = found.length ? Math.min(...found) : -1;
 
       if (endIndex === -1) {
+        // Data tanpa pemisah (mis. salah baud rate) tetap harus kelihatan di log.
+        if (bufferRef.current.length > 64 && Date.now() - lastLogRef.current.at > 2000) {
+          lastLogRef.current = { text: "", at: Date.now() };
+          pushDebugLog("raw", JSON.stringify(bufferRef.current.slice(-64)));
+        }
         // Cegah buffer membengkak jika data masuk tanpa pemisah baris (mis. salah baud rate)
         if (bufferRef.current.length > 4096) {
           bufferRef.current = bufferRef.current.slice(-1024);
@@ -627,14 +658,19 @@ export function useSerial() {
       }
       setError(null);
 
+      const now = Date.now();
+      quietRef.current = frame === lastLogRef.current.text && now - lastLogRef.current.at < 2000;
+      if (!quietRef.current) lastLogRef.current = { text: frame, at: now };
       pushDebugLog("frame", `Frame terpisah: ${JSON.stringify(frame)}`);
       parseFrame(frame);
+      quietRef.current = false;
     }
   }
 
   const STABLE_DURATION_MS = 2000;
 
   const updateWeight = (value, stable = null, mode = "GS") => {
+    errorStreakRef.current = 0;
     rawWeightRef.current = value;
 
     setWeight(value - zeroOffsetRef.current);

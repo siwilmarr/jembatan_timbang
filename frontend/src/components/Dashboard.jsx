@@ -10,6 +10,7 @@ import WeighingForm from "./WeighingForm";
 import SyncStatus from "./SyncStatus";
 import SettingsPanel, { loadSerialConfig } from "./Settingspanel";
 import DebugPanel from "./DebugPanel";
+import TesRs from "./TesRs";
 import { formatKg } from "../utils/format";
 import { loadUiPrefs, onUiPrefsChange } from "../utils/uiPrefs";
 
@@ -44,6 +45,7 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
 
   const [uiPrefs, setUiPrefs] = useState(loadUiPrefs);
   useEffect(() => onUiPrefsChange(() => setUiPrefs(loadUiPrefs())), []);
+  const [showTesRs, setShowTesRs] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
   const [rejected, setRejected] = useState([]);
   const [serialConfig, setSerialConfig] = useState(loadSerialConfig());
@@ -265,6 +267,16 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
             >
               <span aria-hidden="true">↻</span>
             </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={async () => {
+                await disconnect();
+                setShowTesRs(true);
+              }}
+            >
+              Tes RS
+            </button>
             {scaleStatus === "error" && (
               <span className="scale-bar__error" role="status">Gagal memuat, memakai data tersimpan</span>
             )}
@@ -275,6 +287,8 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
             )}
           </div>
         )}
+
+        {showTesRs && <TesRs onClose={() => setShowTesRs(false)} />}
 
         {isAdmin && uiPrefs.technical && (
           <SettingsPanel

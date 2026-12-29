@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import CasSimulator from "../simulator/CasSimulator";
 
 import { APP_MODE } from "../config/env";
+import { readSerial, toAscii } from "../utils/serialRead.mjs";
 import { parseStxFrame } from "../utils/stxFrame.mjs";
 const MAX_DEBUG_ENTRIES = 50;
 const SERIAL_CONNECTION_EVENT = "serial-connection-state";
@@ -147,6 +148,9 @@ export function useSerial() {
   const readerRef = useRef(null);
   const simulatorRef = useRef(null);
   const bufferRef = useRef("");
+  // Setelah error baca, sisa bingkai yang terpotong tidak boleh dianggap berat.
+  const skipFrameRef = useRef(false);
+  const errorLoggedAtRef = useRef(0);
   const stableTimerRef = useRef(null);
   const lastWeightRef = useRef(null);
   const simulateTimerRef = useRef(null);
@@ -345,7 +349,6 @@ export function useSerial() {
       await testPort.open({ baudRate, dataBits, stopBits, parity });
       notifySerialConnectionState(true);
 
-      const decoder = new TextDecoder();
       const reader = testPort.readable.getReader();
       let received = "";
       let sawData = false;
@@ -356,7 +359,7 @@ export function useSerial() {
           const { value, done } = await reader.read();
           if (done) break;
           if (value) {
-            const text = decoder.decode(value, { stream: true });
+            const text = toAscii(value);
             received += text;
             if (text.trim()) {
               sawData = true;
@@ -473,34 +476,38 @@ export function useSerial() {
   }, [releasePort]);
 
   const readLoop = async (port) => {
-    const decoder = new TextDecoder();
-    const reader = port.readable.getReader();
     let readFailed = false;
-    readerRef.current = reader;
+    skipFrameRef.current = false;
 
     try {
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        if (value) {
-          const chunkText = decoder.decode(value, { stream: true });
+      await readSerial(port, {
+        isCurrent: () => portRef.current === port,
+        onReader: (reader) => { readerRef.current = reader; },
+        onText: (chunkText) => {
           pushDebugLog("raw", JSON.stringify(chunkText));
           bufferRef.current += chunkText;
           processBuffer();
-        }
-      }
+        },
+        onError: (err) => {
+          bufferRef.current = "";
+          skipFrameRef.current = true;
+          // Berat lama jangan sampai terkunci sebagai berat stabil.
+          clearTimeout(stableTimerRef.current);
+          lastWeightRef.current = null;
+          setIsStable(false);
+          setError(`${err.message}: periksa baud rate dan parity alat timbang.`);
+          if (Date.now() - errorLoggedAtRef.current > 2000) {
+            errorLoggedAtRef.current = Date.now();
+            pushDebugLog("error", `Error saat membaca port: ${err.message}`);
+          }
+        },
+      });
     } catch (err) {
       readFailed = true;
-      pushDebugLog("error", `Error saat membaca port: ${err.message}`);
+      pushDebugLog("error", `Port terputus: ${err.message}`);
       setError(err.message);
     } finally {
-      try {
-        reader.releaseLock();
-      } catch {
-        // Reader may already have been released during port teardown.
-      }
-
-      if (readerRef.current === reader) readerRef.current = null;
+      readerRef.current = null;
 
       if (portRef.current === port && readFailed) {
         try {
@@ -614,6 +621,11 @@ export function useSerial() {
       bufferRef.current = bufferRef.current.slice(sliceEnd);
 
       if (!frame.trim()) continue;
+      if (skipFrameRef.current) {
+        skipFrameRef.current = false;
+        continue;
+      }
+      setError(null);
 
       pushDebugLog("frame", `Frame terpisah: ${JSON.stringify(frame)}`);
       parseFrame(frame);

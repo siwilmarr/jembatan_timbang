@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { readSerial } from "../utils/serialRead.mjs";
-import { RS_SETTINGS, isReadable, scoreData, visible } from "../utils/rsTest.mjs";
+import { RS_SETTINGS, asciiCodes, isReadable, scoreData, visible } from "../utils/rsTest.mjs";
 import { formatNumber } from "../utils/format";
 
 const KEEP = 1200; // karakter terakhir yang ditampilkan
@@ -11,7 +11,8 @@ const EMPTY = { bytes: 0, frames: 0, valid: 0, weight: null };
 
 export default function TesRs({ onClose }) {
   const [setting, setSetting] = useState(0);
-  const [view, setView] = useState({ ...EMPTY, raw: "", errors: 0 });
+  const [view, setView] = useState({ ...EMPTY, data: "", errors: 0 });
+  const [showCodes, setShowCodes] = useState(false);
   const [running, setRunning] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [frozen, setFrozen] = useState(false);
@@ -54,7 +55,7 @@ export default function TesRs({ onClose }) {
     const timer = setInterval(() => {
       const session = sessionRef.current;
       if (!session || frozenRef.current) return;
-      setView({ ...scoreData(session.data), raw: visible(session.data), errors: session.errors });
+      setView({ ...scoreData(session.data), data: session.data, errors: session.errors });
     }, 300);
     return () => {
       clearInterval(timer);
@@ -67,7 +68,7 @@ export default function TesRs({ onClose }) {
   useEffect(() => {
     const box = rawRef.current;
     if (box) box.scrollTop = box.scrollHeight;
-  }, [view.raw]);
+  }, [view.data, showCodes]);
 
   const freeze = (value) => {
     frozenRef.current = value;
@@ -179,10 +180,13 @@ export default function TesRs({ onClose }) {
         )}
         {message && <div className="serial-alert" role="alert">{message}</div>}
 
-        <p className="rs-test__counts">
-          {view.bytes} karakter, {view.valid} dari {view.frames} bingkai benar, {view.errors} error port
-        </p>
-        <pre className="rs-test__raw" ref={rawRef}>{view.raw || "Belum ada data. Klik Cari Setelan Otomatis."}</pre>
+        <div className="rs-test__counts">
+          <span>{view.bytes} karakter, {view.valid} dari {view.frames} bingkai benar, {view.errors} error port</span>
+          <button type="button" className="btn-secondary" aria-pressed={showCodes} onClick={() => setShowCodes(!showCodes)}>
+            {showCodes ? "Tampilkan Teks" : "Tampilkan Kode ASCII"}
+          </button>
+        </div>
+        <pre className="rs-test__raw" ref={rawRef}>{(showCodes ? asciiCodes : visible)(view.data) || "Belum ada data. Klik Cari Setelan Otomatis."}</pre>
 
         {results.length > 0 && (
           <table className="history-table">

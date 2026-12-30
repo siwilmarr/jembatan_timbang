@@ -46,3 +46,10 @@ const NAMES = { "\x02": "<STX>", "\x03": "<ETX>\n", "\r": "<CR>", "\n": "<LF>\n"
 /** Karakter kendali ditulis namanya supaya terlihat. */
 export const visible = (data) =>
   data.replace(/[\x00-\x1f\x7f]/g, (c) => NAMES[c] ?? `<${c.charCodeAt(0).toString(16).padStart(2, "0").toUpperCase()}>`);
+
+/** Kode ASCII desimal tiap karakter, satu baris per bingkai (seperti CekRs). */
+export const asciiCodes = (data) =>
+  data
+    .split(/(?<=[\n\x03])/)
+    .map((line) => [...line].map((c) => c.charCodeAt(0)).join(" "))
+    .join("\n");

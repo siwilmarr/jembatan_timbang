@@ -56,7 +56,7 @@
   #root .rs-test__weight { display: flex; flex-direction: column; align-items: center; padding: 0.6rem; border-radius: var(--radius); background: #0f172a; color: #cbd5e1; }
   #root .rs-test__weight strong { font-size: 2.2rem; color: #fff; font-variant-numeric: tabular-nums; }
   #root .rs-test__weight--ok { background: #14532d; color: #dcfce7; }
-  #root .rs-test__counts { margin: 0.5rem 0 0.25rem; }
+  #root .rs-test__counts { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.4rem; margin: 0.5rem 0 0.25rem; font-size: 0.82rem; }
   #root .rs-test__raw { height: 9rem; overflow: auto; margin: 0 0 0.6rem; padding: 0.5rem; background: #f1f5f9; border-radius: var(--radius); font-size: 0.8rem; white-space: pre-wrap; word-break: break-all; }
   #root .modal-form .cash-note { grid-column: 1 / -1; }
   #root .modal-form .cash-note textarea { width: 100%; flex: none; height: 4.5rem; resize: vertical; }

@@ -266,6 +266,14 @@ class MasterTareAndCancelTests(APITestCase):
         warehouse.refresh_from_db()
         self.assertEqual((warehouse.checker_name, warehouse.checker_title), ("Budi", "Mandor"))
 
+    def test_warehouse_address_is_saved(self):
+        warehouse = Warehouse.objects.create(name="Gudang Alamat", code="ALM")
+        url = f"/api/warehouses/{warehouse.pk}/"
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.patch(url, {"address": "<b>Jl. Raya 1</b>"}).status_code, 200)
+        self.client.force_authenticate(self.operator)
+        self.assertEqual(self.client.get(url).json()["address"], "Jl. Raya 1")
+
     def test_user_changes_own_password(self):
         self.operator.set_password("lama-sekali")
         self.operator.save()

@@ -8,6 +8,8 @@ from django.utils import timezone
 class Warehouse(models.Model):
     name = models.CharField(max_length=100, unique=True)
     code = models.CharField(max_length=20, unique=True, blank=True)
+    # Alamat di kop cetakan. Kosong = alamat perusahaan.
+    address = models.TextField(blank=True, default="")
     # Tanda tangan ketiga pada bukti timbang. Kosong = ikut pengaturan cetakan di perangkat.
     checker_title = models.CharField(max_length=50, blank=True, default="")
     checker_name = models.CharField(max_length=100, blank=True, default="")

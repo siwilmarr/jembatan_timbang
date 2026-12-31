@@ -87,6 +87,7 @@ export default function AdminPanel({ userRole = [] }) {
     id: null,
     name: "",
     code: "",
+    address: "",
     checker_title: "",
     checker_name: "",
   });
@@ -327,6 +328,7 @@ export default function AdminPanel({ userRole = [] }) {
         body: JSON.stringify({
           name: warehouseForm.name,
           code: warehouseForm.code,
+          address: warehouseForm.address,
           checker_title: warehouseForm.checker_title,
           checker_name: warehouseForm.checker_name,
         }),
@@ -335,7 +337,7 @@ export default function AdminPanel({ userRole = [] }) {
       if (!res.ok) throw new Error("Gagal menyimpan data warehouse.");
 
       setSuccess(isEdit ? "Warehouse berhasil diperbarui." : "Warehouse berhasil ditambahkan.");
-      setWarehouseForm({ id: null, name: "", code: "", checker_title: "", checker_name: "" });
+      setWarehouseForm({ id: null, name: "", code: "", address: "", checker_title: "", checker_name: "" });
       window.dispatchEvent(new Event("warehouses_updated"));
       fetchData();
     } catch (err) {
@@ -1051,6 +1053,16 @@ export default function AdminPanel({ userRole = [] }) {
               />
             </label>
             <label>
+              Alamat Gudang (tercetak di bukti timbang dan kuitansi)
+              <textarea
+                rows={2}
+                maxLength={120}
+                value={warehouseForm.address}
+                onChange={(e) => setWarehouseForm({ ...warehouseForm, address: e.target.value })}
+                placeholder="Kosong: ikut alamat perusahaan"
+              />
+            </label>
+            <label>
               Nama tanda tangan ketiga
               <input
                 type="text"
@@ -1073,7 +1085,7 @@ export default function AdminPanel({ userRole = [] }) {
             <div style={{ display: "flex", gap: "0.5rem", marginTop: "1rem" }}>
               <button type="submit" className="btn-primary" style={{ flex: 1 }}>Simpan</button>
               {warehouseForm.id && (
-                <button type="button" className="btn-secondary" onClick={() => setWarehouseForm({ id: null, name: "", code: "", checker_title: "", checker_name: "" })}>
+                <button type="button" className="btn-secondary" onClick={() => setWarehouseForm({ id: null, name: "", code: "", address: "", checker_title: "", checker_name: "" })}>
                   Batal
                 </button>
               )}
@@ -1087,6 +1099,7 @@ export default function AdminPanel({ userRole = [] }) {
                 <tr>
                   <th>Nama Gudang</th>
                   <th>Kode Gudang</th>
+                  <th>Alamat</th>
                   <th>Tanda Tangan Ketiga</th>
                   <th>Aksi</th>
                 </tr>
@@ -1096,6 +1109,7 @@ export default function AdminPanel({ userRole = [] }) {
                   <tr key={w.id}>
                     <td className="font-semibold">{w.name}</td>
                     <td>{w.code || "-"}</td>
+                    <td>{w.address || "-"}</td>
                     <td>{w.checker_name ? `${w.checker_name}${w.checker_title ? ` (${w.checker_title})` : ""}` : "-"}</td>
                     <td>
                       <div className="table-actions">
@@ -1106,6 +1120,7 @@ export default function AdminPanel({ userRole = [] }) {
                             id: w.id,
                             name: w.name,
                             code: w.code || "",
+                            address: w.address || "",
                             checker_title: w.checker_title || "",
                             checker_name: w.checker_name || "",
                           })}

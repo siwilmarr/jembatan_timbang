@@ -1,4 +1,4 @@
-// Penanda tangan ketiga per gudang, disimpan di perangkat supaya tetap tercetak saat offline.
+// Data gudang (alamat dan penanda tangan ketiga), disimpan di perangkat supaya tetap tercetak saat offline.
 import { API_BASE_URL } from "../config/env";
 
 const KEY = "jembatan_timbang_ttd_gudang";
@@ -12,16 +12,19 @@ export async function refreshSigners(token) {
   }
 }
 
-// Gudang tanpa nama penanda tangan mengikuti pengaturan cetakan di perangkat.
-export function signerFor(tx, print) {
-  let warehouse;
+export function warehouseFor(tx) {
   try {
     const list = JSON.parse(localStorage.getItem(KEY) || "[]");
     const id = tx.warehouse_id ?? tx.warehouse;
-    warehouse = list.find((w) => String(w.id) === String(id));
+    return list.find((w) => String(w.id) === String(id));
   } catch {
-    warehouse = undefined;
+    return undefined;
   }
+}
+
+// Gudang tanpa nama penanda tangan mengikuti pengaturan cetakan di perangkat.
+export function signerFor(tx, print) {
+  const warehouse = warehouseFor(tx);
   return {
     title: warehouse?.checker_title || print.checkerTitle,
     name: warehouse?.checker_name || print.checkerName,

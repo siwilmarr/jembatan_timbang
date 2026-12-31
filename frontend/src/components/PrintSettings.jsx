@@ -128,7 +128,7 @@ export default function PrintSettings() {
 
       <fieldset className="appearance__row">
         <legend>Isi cetakan</legend>
-        <p>Nama dan alamat perusahaan diatur di Profil Perusahaan. Tanda tangan ketiga di sini hanya dipakai kalau gudangnya belum punya, di Kelola Gudang.</p>
+        <p>Nama perusahaan diatur di Profil Perusahaan, alamatnya mengikuti gudang di Kelola Gudang. Tanda tangan ketiga di sini hanya dipakai kalau gudangnya belum punya, di Kelola Gudang.</p>
         <div className="appearance__fields">
           {TEXTS.map(([key, text]) => (
             <label key={key}>

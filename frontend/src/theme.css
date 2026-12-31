@@ -15,7 +15,7 @@
   #root :is(button, input, select, textarea, .badge, .sync-status, details, .weight-display, .locked-display, .serial-alert, .weighing-form__info-msg, .weighing-form__badge) {
     border-radius: var(--radius); box-shadow: none; }
   #root :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { padding: 0.35rem 0.6rem; min-height: 2.25rem; font-size: 0.95rem; }
-  #root textarea { min-height: 3.5rem; }
+  #root textarea { min-height: 3.5rem; font-family: inherit; }
   #root button { cursor: pointer; transition: background-color 0.15s, border-color 0.15s; transform: none; }
   #root button:disabled { cursor: not-allowed; }
   #root :is(a, button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

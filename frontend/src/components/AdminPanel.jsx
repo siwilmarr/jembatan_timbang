@@ -917,8 +917,10 @@ export default function AdminPanel({ userRole = [] }) {
                 required={userForm.roles_write.includes("Operator")}
               >
                 <option value="">-- Pilih satu alat timbang --</option>
-                {scales.filter((scale) => scale.is_active).map((scale) => (
-                  <option key={scale.id} value={scale.id}>{scale.name}</option>
+                {scales.map((scale) => (
+                  <option key={scale.id} value={scale.id} disabled={!scale.is_active}>
+                    {scale.name}{scale.is_active ? "" : " (Nonaktif, aktifkan di Alat Timbangan)"}
+                  </option>
                 ))}
               </select>
             </label>

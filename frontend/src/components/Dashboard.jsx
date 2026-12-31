@@ -250,12 +250,12 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
                 <option value="">-- Pilih Alat Timbangan --</option>
                 {scales.map(sc => (
                   <option key={sc.id} value={sc.id}>
-                    {sc.name} ({sc.indicator_type === "CAS" ? "CAS - Detail" : "GSC - Sederhana"})
+                    {sc.name} ({{ CAS: "CAS - Detail", GSC: "GSC - Sederhana", UMUM: "Umum" }[sc.indicator_type] || sc.indicator_type})
                   </option>
                 ))}
               </select>
             ) : (
-              <strong>{assignedScale?.name || "Belum ditugaskan"}</strong>
+              <strong>{effectiveScale?.name || "Belum ditugaskan"}</strong>
             )}
             <button
               type="button"

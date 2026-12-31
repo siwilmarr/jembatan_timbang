@@ -72,7 +72,7 @@ export default function PrintKwitansi({ transaction, siteProfile }) {
   // Total uang pada kuitansi: ambil total_harga atau hitung dari (netto * harga_per_kg)
   const finalTotal = numTotalHarga > 0
     ? numTotalHarga
-    : (numHargaKg > 0 && Number(beratKg) > 0 ? Math.round(Number(beratKg) * numHargaKg) : 0);
+    : Math.round(numNetto * numHargaKg);
 
   const terbilangStr = finalTotal > 0
     ? `${angkaTerbilang(Math.round(finalTotal))} rupiah`

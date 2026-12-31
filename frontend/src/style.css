@@ -1145,44 +1145,39 @@ select:focus {
   }
 
   .kuitansi-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 214pt;
+    column-gap: 12px;
+    row-gap: 4pt;
+    align-items: start;
   }
 
   .kuitansi-header__title {
-    font-family: "Arial Black", "Arial", sans-serif;
     font-size: 32pt;
     font-weight: 900;
     color: #0f3b75;
     letter-spacing: 2px;
     line-height: 1;
-    flex: 0 0 auto;
-    text-shadow: 1.5px 1.5px 0px rgba(15, 59, 117, 0.2);
   }
 
   .kuitansi-header__meta {
-    flex: 1;
-    padding-top: 2pt;
-    padding-left: 14pt;
+    grid-column: 1;
   }
 
   .kuitansi-header__meta-row {
     display: flex;
-    align-items: center;
-    font-size: 9.5pt;
+    font-size: 13pt;
     color: #0f3b75;
     font-weight: 700;
-    line-height: 1.6;
+    line-height: 1.35;
   }
 
   .kuitansi-header__meta-label {
-    width: 50pt;
+    width: 66pt;
   }
 
   .kuitansi-header__meta-colon {
-    width: 10pt;
+    width: 14pt;
   }
 
   .kuitansi-header__meta-value {
@@ -1191,11 +1186,11 @@ select:focus {
   }
 
   .kuitansi-header__company {
-    flex: 0 0 150pt;
+    grid-column: 2;
+    grid-row: 1 / span 2;
     text-align: right;
-    font-size: 8.5pt;
-    color: #222;
-    line-height: 1.35;
+    color: #000;
+    line-height: 1.25;
   }
 
   .kuitansi-header__company-logo {
@@ -1216,13 +1211,11 @@ select:focus {
 
   .kuitansi-header__company-name {
     font-weight: 700;
-    font-size: 9.5pt;
-    color: #111;
+    font-size: 13pt;
   }
 
   .kuitansi-header__company-sub {
-    color: #444;
-    font-size: 8pt;
+    font-size: 11pt;
     white-space: pre-line;
   }
 
@@ -1244,27 +1237,28 @@ select:focus {
   }
 
   .kuitansi-label {
-    width: 120pt;
-    vertical-align: middle;
+    width: 154pt;
+    vertical-align: top;
     padding: 4px 0;
-    font-size: 9.5pt;
-    color: #111;
+    font-size: 13pt;
+    color: #000;
     white-space: nowrap;
   }
 
   .kuitansi-colon {
-    width: 12pt;
-    vertical-align: middle;
+    width: 14pt;
+    vertical-align: top;
     padding: 4px 2pt;
-    font-size: 9.5pt;
-    color: #111;
+    font-size: 13pt;
+    color: #000;
   }
 
   .kuitansi-value {
-    vertical-align: middle;
+    vertical-align: top;
     padding: 4px 0;
-    font-size: 9.5pt;
-    color: #111;
+    font-size: 13pt;
+    line-height: 1.25;
+    color: #000;
     word-break: break-word;
   }
 
@@ -1273,7 +1267,7 @@ select:focus {
   }
 
   .kuitansi-value--big {
-    font-size: 11pt;
+    font-size: 16pt;
     font-weight: 700;
   }
 
@@ -1283,13 +1277,10 @@ select:focus {
   }
 
   .kuitansi-amount {
-    color: #111;
+    color: #000;
   }
 
   .kuitansi-value--terbilang {
-    color: #222;
-    font-size: 9pt;
-    line-height: 1.35;
     font-style: italic;
   }
 
@@ -1305,10 +1296,10 @@ select:focus {
   }
 
   .kuitansi-ttd__label {
-    font-size: 9.5pt;
-    color: #111;
+    font-size: 13pt;
+    color: #000;
     font-weight: 600;
-    margin-bottom: 34pt;
+    margin-bottom: 36pt;
   }
 
   .kuitansi-ttd__space {
@@ -1316,8 +1307,8 @@ select:focus {
   }
 
   .kuitansi-ttd__line {
-    font-size: 9pt;
-    color: #333;
+    font-size: 12pt;
+    color: #000;
   }
 }
 

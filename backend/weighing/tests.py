@@ -174,8 +174,8 @@ class OperatorOverwriteTests(APITestCase):
         self.assertEqual(self.sync({**self.first, "nama_driver": ""})["synced_count"], 1)
 
     def test_stock_in_and_out_with_opening_balance(self):
-        def weigh(day, first, second):
-            data = {**self.first, "id": str(uuid.uuid4()), "jenis_muatan": "Sawit",
+        def weigh(day, first, second, **extra):
+            data = {**self.first, **extra, "id": str(uuid.uuid4()), "jenis_muatan": "Sawit",
                     "created_at_local": f"2026-01-{day}T08:00:00+07:00",
                     "berat_kg": first, "berat_tara_kg": second}
             self.assertEqual(self.sync(data)["synced_count"], 1)
@@ -183,12 +183,14 @@ class OperatorOverwriteTests(APITestCase):
         weigh("01", "20000", "8000")   # masuk 12000 sebelum periode
         weigh("10", "15000", "8000")   # masuk 7000
         weigh("11", "8000", "13000")   # keluar 5000
+        weigh("12", "920", "1000", arah="in")    # penerimaan, truk kosong ditimbang dulu
+        weigh("13", "500", "400", arah="out")
         url = "/api/weighing/stock/"
         self.assertEqual(self.client.get(url).status_code, 400)
         [row] = self.client.get(url, {"date_gte": "2026-01-05", "date_lte": "2026-01-31"}).data
         self.assertEqual(
             (row["stok_awal"], row["masuk"], row["keluar"], row["stok_akhir"], row["transaksi"]),
-            (12000, 7000, 5000, 14000, 2),
+            (12000, 7080, 5100, 13980, 4),
         )
 
 

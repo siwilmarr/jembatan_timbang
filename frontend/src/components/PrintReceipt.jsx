@@ -67,7 +67,7 @@ export default function PrintReceipt({ transaction, siteProfile }) {
   // Waktu kedua hanya ada kalau timbang kedua sudah dilakukan.
   const keluarAt = tara_created_at_local || second_weigh_at || null;
   const selesai = secondKg != null && numNetto != null;
-  const direction = selesai ? stockDirection({ berat_kg: firstKg, berat_tara_kg: secondKg }) : null;
+  const direction = selesai ? stockDirection({ arah: transaction.arah, berat_kg: firstKg, berat_tara_kg: secondKg }) : null;
   const [sectionTitle, partyLabel] =
     direction === "in" ? ["PENERIMAAN DARI", "SUPPLIER"]
       : direction === "out" ? ["PENGIRIMAN KE", "CUSTOMER"]

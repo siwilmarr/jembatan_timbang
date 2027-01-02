@@ -1,14 +1,16 @@
+/** Tebakan arah dari urutan berat: datang lebih berat = dibongkar (masuk), lebih ringan = dimuat (keluar). */
+export function guessDirection(first, second) {
+  if (Number(first) === Number(second)) return null;
+  return Number(first) > Number(second) ? "in" : "out";
+}
+
 /**
- * Arah stok dari urutan timbang: truk datang lebih berat daripada saat pergi
- * berarti barang dibongkar (stok masuk); sebaliknya barang dimuat (stok keluar).
+ * Arah barang pilihan operator; data lama tanpa pilihan ditebak dari berat.
  * null = belum selesai timbang kedua (atau data format lama).
  */
 export function stockDirection(tx) {
   if (tx?.berat_tara_kg == null) return null;
-  const first = Number(tx.berat_kg);
-  const second = Number(tx.berat_tara_kg);
-  if (first === second) return null;
-  return first > second ? "in" : "out";
+  return tx.arah || guessDirection(tx.berat_kg, tx.berat_tara_kg);
 }
 
 export const STOCK_LABELS = { in: "Barang Masuk", out: "Barang Keluar" };

@@ -7,7 +7,7 @@ import { API_BASE_URL } from "../config/env";
 import { inScope } from "../utils/access";
 import { formatKg, formatRupiah } from "../utils/format";
 import { priceFor } from "../utils/priceList";
-import { STOCK_LABELS, stockDirection } from "../utils/stock";
+import { STOCK_LABELS, guessDirection } from "../utils/stock";
 
 function getLocalISOString() {
   const date = new Date();
@@ -73,6 +73,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
     jenis_muatan: "",
     tujuan: "",
     jenis_timbang: "gross",
+    arah: "in",
     unit: "",
     customer_supplier: "",
     customer_address: "",
@@ -270,6 +271,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
               jenis_muatan: prev.jenis_muatan || tx.jenis_muatan || "",
               tujuan: (prev.tujuan !== defaultTujuan && prev.tujuan) || tx.tujuan || defaultTujuan,
               jenis_timbang: tx.jenis_timbang === "gross" ? "tare" : "gross",
+              arah: tx.arah || prev.arah,
               unit: prev.unit || tx.unit || "",
               customer_supplier: prev.customer_supplier || tx.customer_supplier || "",
               customer_address: prev.customer_address || tx.customer_address || "",
@@ -311,6 +313,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
       jenis_muatan: tx.jenis_muatan || "",
       tujuan: tx.tujuan || defaultTujuan,
       jenis_timbang: "tare",
+      arah: tx.arah || "in",
       unit: tx.unit || "",
       customer_supplier: tx.customer_supplier || "",
       customer_address: tx.customer_address || "",
@@ -347,6 +350,8 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
     const tare = Number(masterTare.tara_kg);
     return single === "masuk" ? { first: lockedWeight, second: tare } : { first: tare, second: lockedWeight };
   })();
+  // Timbang 1x sudah menyebut arahnya sendiri.
+  const arah = single ? { masuk: "in", keluar: "out" }[single] : form.arah;
   const deduction = Math.max(Number(form.deduction_percent) || 0, Number(activeCycle?.deduction_percent) || 0);
   const estimatedNetto = finishing ? Math.abs(finishing.second - finishing.first) * (1 - deduction / 100) : 0;
 
@@ -485,6 +490,11 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
       }
     }
 
+    const guessed = finishing && guessDirection(finishing.first, finishing.second);
+    if (guessed && guessed !== arah && !window.confirm(
+      `Timbang 1 lebih ${guessed === "out" ? "ringan" : "berat"} dari Timbang 2. Biasanya itu ${STOCK_LABELS[guessed]}.\n\nTetap simpan sebagai ${STOCK_LABELS[arah]}? Pilih Batal untuk mengganti Arah Barang.`
+    )) return;
+
     isSubmittingRef.current = true;
     setIsSubmitting(true);
 
@@ -500,6 +510,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
         ...form,
         id: activeCycle?.id || uuidv4(),
         jenis_timbang: "gross",
+        arah,
         harga_per_kg: hargaKgNum,
         total_harga: calculatedTotal,
         unit,
@@ -520,7 +531,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
       await saveTransactionLocally(newTx);
 
       setForm({
-        nomor_polisi: "", nama_driver: "", jenis_muatan: "", tujuan: defaultTujuan, jenis_timbang: "gross",
+        nomor_polisi: "", nama_driver: "", jenis_muatan: "", tujuan: defaultTujuan, jenis_timbang: "gross", arah: "in",
         unit: "", customer_supplier: "", customer_address: "", harga_per_kg: "",
         weighing_type: "", deduction_percent: 0,
         site_profile_id: null, site_profile_name: "", site_profile_address: "",
@@ -632,6 +643,17 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
               {masterTare && (
                 <span className="weighing-form__hint">Tara master: {formatKg(masterTare.tara_kg)}</span>
               )}
+            </div>
+
+            {/* Arah barang dipilih operator, tidak ditebak dari berat */}
+            <div className="weighing-form__field">
+              <div className="weighing-form__label-row">
+                <span>Arah Barang</span>
+              </div>
+              <select name="arah" value={arah} onChange={handleChange} disabled={Boolean(single)} aria-label="Arah Barang">
+                <option value="in">Barang Masuk (penerimaan)</option>
+                <option value="out">Barang Keluar (pengiriman)</option>
+              </select>
             </div>
 
             {/* 3. Jenis Muatan */}
@@ -834,7 +856,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
             gap: "0.5rem",
           }}>
             <div>
-              <strong>{STOCK_LABELS[stockDirection({ berat_kg: finishing.first, berat_tara_kg: finishing.second })] || "Berat Bersih"}:</strong>{" "}
+              <strong>{STOCK_LABELS[arah]}:</strong>{" "}
               {formatKg(estimatedNetto)}
             </div>
             {parseNumberFromDots(form.harga_per_kg) > 0 && (

@@ -205,6 +205,8 @@ class WeighingTransaction(models.Model):
         ("tare", "Timbangan Keluar (Tare)"),
     ]
 
+    ARAH = [("in", "Barang Masuk"), ("out", "Barang Keluar")]
+
     # UUID dari frontend jadi primary key -> mencegah duplikasi saat retry sync
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
@@ -262,6 +264,9 @@ class WeighingTransaction(models.Model):
     )
 
     operator = models.CharField(max_length=100, blank=True)
+
+    # Dipilih operator. Kosong (data lama) = ditebak dari urutan berat.
+    arah = models.CharField(max_length=3, choices=ARAH, blank=True, default="")
 
     # Timbang satu kali: berat kosong diambil dari TareMaster.
     tare_from_master = models.BooleanField(default=False)

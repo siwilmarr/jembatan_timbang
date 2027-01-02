@@ -172,6 +172,7 @@ class WeighingTransactionSerializer(serializers.ModelSerializer):
             "site_profile_address",
             "site_profile_phone",
             "site_profile_npwp",
+            "arah",
             "tare_from_master",
             "second_weigh_at",
             "tarif",

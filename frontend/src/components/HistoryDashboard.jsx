@@ -27,6 +27,7 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
     customer_address: "",
     harga_per_kg: "",
     weighing_type: "",
+    arah: "",
   });
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -214,6 +215,7 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
                 site_profile_phone: serverTx.site_profile_phone || "",
                 site_profile_npwp: serverTx.site_profile_npwp || "",
                 tarif: Number(serverTx.tarif) || 0,
+                arah: serverTx.arah || "",
                 tare_from_master: serverTx.tare_from_master || false,
                 second_weigh_at: serverTx.second_weigh_at || null,
                 sync_status: "synced",
@@ -253,6 +255,7 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
                 site_profile_phone: serverTx.site_profile_phone || "",
                 site_profile_npwp: serverTx.site_profile_npwp || "",
                 tarif: Number(serverTx.tarif) || 0,
+                arah: serverTx.arah || "",
                 tare_from_master: serverTx.tare_from_master || false,
                 second_weigh_at: serverTx.second_weigh_at || null,
                 sync_status: "synced",
@@ -376,6 +379,7 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
       customer_address: tx.customer_address || "",
       harga_per_kg: tx.harga_per_kg != null ? tx.harga_per_kg : "",
       weighing_type: tx.weighing_type || "",
+      arah: tx.arah || "",
     });
   };
 
@@ -436,6 +440,7 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
         harga_per_kg: updatedData.harga_per_kg,
         total_harga: updatedData.total_harga,
         weighing_type: updatedData.weighing_type,
+        arah: updatedData.arah,
       });
 
       setSuccess("Transaksi berhasil diperbarui.");
@@ -967,6 +972,15 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
                   value={editForm.nama_driver}
                   onChange={(e) => setEditForm({ ...editForm, nama_driver: e.target.value })}
                 />
+              </label>
+
+              <label>
+                Arah Barang
+                <select value={editForm.arah} onChange={(e) => setEditForm({ ...editForm, arah: e.target.value })}>
+                  <option value="">Otomatis dari berat</option>
+                  <option value="in">Barang Masuk (penerimaan)</option>
+                  <option value="out">Barang Keluar (pengiriman)</option>
+                </select>
               </label>
 
               <label>

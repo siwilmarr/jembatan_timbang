@@ -252,7 +252,8 @@ class WeighingTransactionViewSet(viewsets.ModelViewSet):
     def stock(self, request):
         """
         Stok per gudang dan muatan dari timbangan yang sudah selesai.
-        Timbang pertama lebih berat = barang masuk; lebih ringan = barang keluar.
+        Arah barang dari pilihan operator; data lama tanpa arah ditebak dari berat:
+        timbang pertama lebih berat = barang masuk, lebih ringan = barang keluar.
         Stok awal = seluruh pergerakan sebelum date_gte.
         """
         start = parse_date(request.query_params.get("date_gte", ""))
@@ -263,8 +264,8 @@ class WeighingTransactionViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        stock_in = Q(berat_kg__gt=F("berat_tara_kg"))
-        stock_out = Q(berat_kg__lt=F("berat_tara_kg"))
+        stock_in = Q(arah="in") | Q(arah="", berat_kg__gt=F("berat_tara_kg"))
+        stock_out = Q(arah="out") | Q(arah="", berat_kg__lt=F("berat_tara_kg"))
         before = Q(created_at_local__date__lt=start)
         during = Q(created_at_local__date__gte=start)
         rows = (

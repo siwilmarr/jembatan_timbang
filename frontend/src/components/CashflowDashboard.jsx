@@ -8,10 +8,11 @@ import { summarizeByWarehouse } from "../utils/warehouseSummary";
 import { API_BASE_URL } from "../config/env";
 import { exportCashflowToExcel } from "../utils/exportExcel";
 import { exportCashflowToPdf } from "../utils/exportPdf";
+import { canManageCash, warehouseScope } from "../utils/access";
 import { formatKg, formatNumber, formatRupiah } from "../utils/format";
 
 export default function CashflowDashboard({ userRole, userWarehouse }) {
-  const isAdmin = userRole?.includes("Admin");
+  const scope = warehouseScope(userRole, userWarehouse);
   const userToken = typeof window !== "undefined" ? localStorage.getItem("user_token") : "";
 
   // --- State Filter ---
@@ -21,7 +22,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
     return localDate(d);
   });
   const [endDate, setEndDate] = useState(() => localDate());
-  const [selectedWarehouse, setSelectedWarehouse] = useState("");
+  const [selectedWarehouse, setSelectedWarehouse] = useState(scope);
   const [warehouses, setWarehouses] = useState([]);
 
   // --- State Data ---
@@ -211,7 +212,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
           Sampai Tanggal
           <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
         </label>
-        {isAdmin && (
+        {!scope && (
           <label>
             Warehouse
             <select value={selectedWarehouse} onChange={(e) => setSelectedWarehouse(e.target.value)}>
@@ -334,6 +335,8 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
         entries={cashEntries}
         warehouses={warehouses}
         defaultWarehouse={selectedWarehouse}
+        canManage={canManageCash(userRole)}
+        scope={scope}
         token={userToken}
         loading={loading}
         unavailable={cashUnavailable}

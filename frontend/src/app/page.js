@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Dashboard from "../components/Dashboard";
+import { canWeigh } from "../utils/access";
 import PageWrapper from "../components/PageWrapper";
 
 export default function HomePage() {
@@ -17,7 +18,7 @@ export default function HomePage() {
   }, []);
 
   return (
-    <PageWrapper>
+    <PageWrapper allow={canWeigh}>
       <Dashboard
         userRole={user?.roles}
         operatorUsername={user?.username}

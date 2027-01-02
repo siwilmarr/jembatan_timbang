@@ -47,11 +47,14 @@ from .serializers import (
 )
 from .permissions import (
     allowed_weighing_types,
+    has_role,
     IsAdminOrOperatorMaster,
     IsAdminOrReadOnly,
     IsAdminOrReadOnlyMaster,
     IsAdminUserOnly,
     IsSuperUserOnly,
+    CashEntryPermission,
+    warehouse_scope,
 )
 
 
@@ -180,19 +183,9 @@ class WeighingTransactionViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         queryset = WeighingTransaction.objects.all()
-        is_admin = (
-            self.request.user.is_superuser
-            or self.request.user.groups.filter(name="Admin").exists()
-        )
-        if not is_admin:
-            try:
-                assigned_warehouse_id = self.request.user.profile.warehouse_id
-            except UserProfile.DoesNotExist:
-                assigned_warehouse_id = None
-            if assigned_warehouse_id:
-                queryset = queryset.filter(warehouse_id=assigned_warehouse_id)
-            else:
-                queryset = queryset.none()
+        scope = warehouse_scope(self.request.user)
+        if scope is not None:
+            queryset = queryset.filter(warehouse_id__in=scope)
         gte = self.request.query_params.get("created_at_local_gte", None)
         lte = self.request.query_params.get("created_at_local_lte", None)
         wh = self.request.query_params.get("warehouse_id", None)
@@ -212,7 +205,14 @@ class WeighingTransactionViewSet(viewsets.ModelViewSet):
             berat_bersih_kg__isnull=True,
             pasangan__isnull=True,
         )
-        return Response(self.get_serializer(queryset, many=True).data)
+        rows = self.get_serializer(queryset, many=True).data
+        # Jenis timbangan di luar akses operator ditandai, supaya tidak ditawarkan
+        # di layarnya tetapi nopolnya tetap dikenali kalau diketik.
+        allowed = None if has_role(request.user, "Admin") else allowed_weighing_types(request.user)
+        names = None if allowed is None else {item.name for item in allowed}
+        return Response(
+            [{**row, "can_process": names is None or row["weighing_type"] in names} for row in rows]
+        )
 
     @action(detail=True, methods=["post"], url_path="cancel")
     def cancel(self, request, pk=None):
@@ -727,14 +727,17 @@ class PriceListViewSet(viewsets.ModelViewSet):
 
 
 class CashEntryViewSet(viewsets.ModelViewSet):
-    """CRUD kas manual. Admin only. Filter: date_gte, date_lte, warehouse_id."""
+    """CRUD kas manual, lihat CashEntryPermission. Filter: date_gte, date_lte, warehouse_id."""
 
     serializer_class = CashEntrySerializer
-    permission_classes = [IsAuthenticated, IsAdminUserOnly]
+    permission_classes = [IsAuthenticated, CashEntryPermission]
     pagination_class = None
 
     def get_queryset(self):
         qs = CashEntry.objects.select_related("warehouse", "to_warehouse")
+        scope = warehouse_scope(self.request.user)
+        if scope is not None:
+            qs = qs.filter(Q(warehouse_id__in=scope) | Q(to_warehouse_id__in=scope))
         params = self.request.query_params
         for param, lookup in (
             ("date_gte", "date__gte"),

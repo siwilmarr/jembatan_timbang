@@ -274,6 +274,69 @@ class MasterTareAndCancelTests(APITestCase):
         self.client.force_authenticate(self.operator)
         self.assertEqual(self.client.get(url).json()["address"], "Jl. Raya 1")
 
+    def cash(self, warehouse, **extra):
+        return CashEntry.objects.create(
+            date="2026-12-01", entry_type="out", category="Solar", amount=1000, warehouse=warehouse, **extra
+        )
+
+    def test_cash_roles_are_limited_to_own_warehouse(self):
+        own = Warehouse.objects.create(name="Kas Sendiri", code="KS")
+        other = Warehouse.objects.create(name="Kas Lain", code="KL")
+        mine, theirs = self.cash(own), self.cash(other)
+        incoming = CashEntry.objects.create(
+            date="2026-12-01", entry_type="transfer", category="T", amount=5, warehouse=other, to_warehouse=own
+        )
+        user = User.objects.create_user("kasir", password="x")
+        UserProfile.objects.create(user=user, warehouse=own)
+        self.client.force_authenticate(user)
+        new = {"date": "2026-12-02", "entry_type": "in", "category": "A", "amount": 10, "warehouse": own.pk}
+        url = "/api/cash-entries/"
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+        user.groups.add(Group.objects.get_or_create(name="Lihat Cashflow")[0])
+        self.assertEqual({row["id"] for row in self.client.get(url).json()}, {mine.pk, incoming.pk})
+        self.assertEqual(self.client.post(url, new).status_code, 403)
+        self.assertEqual(self.client.delete(f"{url}{mine.pk}/").status_code, 403)
+
+        user.groups.set([Group.objects.get_or_create(name="Kelola Cashflow")[0]])
+        self.assertEqual(self.client.post(url, new).status_code, 201)
+        self.assertEqual(self.client.post(url, {**new, "warehouse": other.pk}).status_code, 400)
+        self.assertEqual(self.client.patch(f"{url}{mine.pk}/", {"warehouse": other.pk}).status_code, 400)
+        self.assertEqual(self.client.delete(f"{url}{incoming.pk}/").status_code, 403)
+        self.assertEqual(self.client.delete(f"{url}{theirs.pk}/").status_code, 404)
+        self.assertEqual(self.client.delete(f"{url}{mine.pk}/").status_code, 204)
+
+    def test_viewer_reads_all_warehouses_but_cannot_weigh(self):
+        first = self.payload(berat_tara_kg=None, tare_from_master=False, second_weigh_at=None)
+        self.sync(first)
+        viewer = User.objects.create_user("pantau", password="x")
+        viewer.groups.add(Group.objects.get_or_create(name="Pemantau")[0])
+        self.client.force_authenticate(viewer)
+        self.assertEqual(self.client.get("/api/weighing/").json()["count"], 1)
+        self.assertEqual(self.client.post("/api/weighing/sync/", [first], format="json").status_code, 403)
+        self.assertEqual(self.client.post("/api/cargos/", {"name": "X"}).status_code, 403)
+        UserProfile.objects.create(user=viewer, warehouse=Warehouse.objects.create(name="Lain", code="LN"))
+        viewer = User.objects.get(pk=viewer.pk)
+        self.client.force_authenticate(viewer)
+        self.assertEqual(self.client.get("/api/weighing/").json()["count"], 0)
+
+    def test_pending_list_marks_types_outside_operator_access(self):
+        self.sync(self.payload(
+            berat_tara_kg=None, tare_from_master=False, second_weigh_at=None, weighing_type="Umum"
+        ))
+        url = "/api/weighing/pending-second-weigh/"
+        self.assertTrue(self.client.get(url).json()[0]["can_process"])
+        allowed = WeighingType.objects.create(name="Khusus")
+        self.operator.profile.weighing_types.add(allowed)
+        self.assertFalse(self.client.get(url).json()[0]["can_process"])
+        self.client.force_authenticate(self.admin)
+        self.assertTrue(self.client.get(url).json()[0]["can_process"])
+
+    def test_unknown_role_is_rejected(self):
+        self.client.force_authenticate(self.admin)
+        data = {"username": "baru", "password": "x", "roles_write": ["Bos"]}
+        self.assertEqual(self.client.post("/api/users/", data, format="json").status_code, 400)
+
     def test_user_changes_own_password(self):
         self.operator.set_password("lama-sekali")
         self.operator.save()

@@ -27,11 +27,16 @@ const emptyForm = (warehouse) => ({
 });
 
 
-/** Daftar kas manual beserta tambah, ubah, dan hapus. */
-export default function CashEntries({ entries, warehouses, defaultWarehouse, token, loading, unavailable, onChanged }) {
+/** Daftar kas manual. canManage: boleh tambah, ubah, hapus; scope: terbatas pada gudang ini. */
+export default function CashEntries({ entries, warehouses, defaultWarehouse, canManage, scope, token, loading, unavailable, onChanged }) {
   const [form, setForm] = useState(null); // null = modal tertutup
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  const columns = canManage ? 7 : 6;
+  // Transfer masuk milik gudang pengirim, jadi hanya bisa diubah dari sana.
+  const isOwn = (entry) => !scope || String(entry.warehouse) === scope;
+  const sourceWarehouses = scope ? warehouses.filter((w) => String(w.id) === scope) : warehouses;
 
   const setField = (field) => (e) => setForm({ ...form, [field]: e.target.value });
 
@@ -99,9 +104,11 @@ export default function CashEntries({ entries, warehouses, defaultWarehouse, tok
     <section className="history-dashboard__table-container">
       <div className="cash-entries__header">
         <h3>Kas Masuk &amp; Keluar</h3>
-        <button type="button" onClick={() => openForm(null)} disabled={unavailable}>
-          + Tambah Catatan
-        </button>
+        {canManage && (
+          <button type="button" onClick={() => openForm(null)} disabled={unavailable}>
+            + Tambah Catatan
+          </button>
+        )}
       </div>
 
       {unavailable ? (
@@ -118,13 +125,13 @@ export default function CashEntries({ entries, warehouses, defaultWarehouse, tok
               <th>Catatan</th>
               <th>Gudang</th>
               <th>Jumlah</th>
-              <th>Aksi</th>
+              {canManage && <th>Aksi</th>}
             </tr>
           </thead>
           <tbody>
             {entries.length === 0 ? (
               <tr>
-                <td colSpan={7} className="text-center text-muted">Belum ada catatan kas pada periode ini.</td>
+                <td colSpan={columns} className="text-center text-muted">Belum ada catatan kas pada periode ini.</td>
               </tr>
             ) : (
               entries.map((entry) => (
@@ -139,12 +146,16 @@ export default function CashEntries({ entries, warehouses, defaultWarehouse, tok
                   <td>{entry.description || "-"}</td>
                   <td>{warehouseLabel(entry)}</td>
                   <td className="font-semibold">{formatRupiah(entry.amount)}</td>
-                  <td>
-                    <div className="table-actions">
-                      <button type="button" className="btn-table-edit" onClick={() => openForm(entry)}>Ubah</button>
-                      <button type="button" className="btn-table-delete" onClick={() => handleDelete(entry)}>Hapus</button>
-                    </div>
-                  </td>
+                  {canManage && (
+                    <td>
+                      {isOwn(entry) ? (
+                        <div className="table-actions">
+                          <button type="button" className="btn-table-edit" onClick={() => openForm(entry)}>Ubah</button>
+                          <button type="button" className="btn-table-delete" onClick={() => handleDelete(entry)}>Hapus</button>
+                        </div>
+                      ) : "-"}
+                    </td>
+                  )}
                 </tr>
               ))
             )}
@@ -175,7 +186,7 @@ export default function CashEntries({ entries, warehouses, defaultWarehouse, tok
                 {form.entry_type === "transfer" ? "Dari Gudang" : "Gudang"}
                 <select value={form.warehouse} onChange={setField("warehouse")} required>
                   <option value="">-- Pilih Gudang --</option>
-                  {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                  {sourceWarehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                 </select>
               </label>
               {form.entry_type === "transfer" && (

@@ -4,6 +4,7 @@ import { useRef, useState, useEffect } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { saveTransactionLocally, db } from "../db/db";
 import { API_BASE_URL } from "../config/env";
+import { inScope } from "../utils/access";
 import { formatKg, formatRupiah } from "../utils/format";
 import { STOCK_LABELS, stockDirection } from "../utils/stock";
 
@@ -62,7 +63,7 @@ function parseNumberFromDots(val) {
   return isNaN(num) ? 0 : num;
 }
 
-export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, userWarehouse, selectedPendingTransaction, scalePanel, scalePanelFirst }) {
+export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, userWarehouse, warehouseScope = "", selectedPendingTransaction, scalePanel, scalePanelFirst }) {
   // Gudang tujuan awal = gudang milik pengguna (tetap bisa diganti).
   const defaultTujuan = userWarehouse?.name || "";
   const [form, setForm] = useState({
@@ -251,7 +252,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
         const tx = await db.weighing_transactions
           .where("nomor_polisi")
           .equals(cleanPlate)
-          .filter(t => t.jenis_timbang === "gross" && t.berat_tara_kg == null && t.berat_bersih_kg == null && t.pasangan == null)
+          .filter(t => inScope(t, warehouseScope) && t.jenis_timbang === "gross" && t.berat_tara_kg == null && t.berat_bersih_kg == null && t.pasangan == null)
           .first();
 
         if (active) {

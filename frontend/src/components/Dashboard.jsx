@@ -12,6 +12,7 @@ import SettingsPanel, { loadSerialConfig } from "./Settingspanel";
 import DebugPanel from "./DebugPanel";
 import TesRs from "./TesRs";
 import { formatKg } from "../utils/format";
+import { inScope, warehouseScope } from "../utils/access";
 import { loadUiPrefs, onUiPrefsChange } from "../utils/uiPrefs";
 
 // Alat timbang pilihan terakhir, supaya tidak hilang saat halaman dimuat ulang.
@@ -114,7 +115,12 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
       }
 
       const localRows = await db.weighing_transactions.toArray();
-      const pendingRows = localRows.filter(isOpenCycle);
+      // Komputer yang sama bisa dipakai akun lain, jadi data lokal disaring per gudang
+      // dan akses jenis timbangan supaya operator tidak memilih kendaraan yang salah.
+      const scope = warehouseScope(userRole, userWarehouse);
+      const pendingRows = localRows.filter(
+        (tx) => isOpenCycle(tx) && inScope(tx, scope) && (!scope || tx.can_process !== false)
+      );
       pendingRows.sort((a, b) => new Date(a.created_at_local) - new Date(b.created_at_local));
       setPendingSecondWeigh(pendingRows);
     } catch (error) {
@@ -339,7 +345,7 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
         )}
 
         {pendingSecondWeigh.length > 0 && (
-          <details className="pending-second-weigh">
+          <details className="pending-second-weigh" open>
             <summary>Menunggu Timbang 2 <strong>{pendingSecondWeigh.length}</strong></summary>
             <div className="pending-second-weigh__list">
               {pendingSecondWeigh.map((transaction) => (
@@ -351,6 +357,8 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
                   >
                     <strong>{transaction.nomor_polisi}</strong>
                     <span>{formatKg(transaction.berat_kg)}</span>
+                    {transaction.jenis_muatan && <span>{transaction.jenis_muatan}</span>}
+                    {isAdmin && transaction.warehouse_name && <span>{transaction.warehouse_name}</span>}
                     <span>Timbang 2</span>
                   </button>
                   {isAdmin && (
@@ -380,6 +388,7 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
           lockedWeight={lockedWeight}
           operatorUsername={operatorUsername}
           userWarehouse={userWarehouse}
+          warehouseScope={warehouseScope(userRole, userWarehouse)}
           selectedPendingTransaction={selectedPendingTransaction}
           scalePanelFirst={uiPrefs.panel === "atas"}
           scalePanel={(

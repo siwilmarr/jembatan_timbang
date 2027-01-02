@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import AdminPanel from "../../components/AdminPanel";
+import { canEditMaster } from "../../utils/access";
 import PageWrapper from "../../components/PageWrapper";
 
 export default function AdminPage() {
@@ -18,7 +19,7 @@ export default function AdminPage() {
   if (userRole === null) return null;
 
   return (
-    <PageWrapper>
+    <PageWrapper allow={canEditMaster}>
       <AdminPanel userRole={userRole} />
     </PageWrapper>
   );

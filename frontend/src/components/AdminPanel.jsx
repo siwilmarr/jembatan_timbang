@@ -3,6 +3,22 @@
 import { useEffect, useState } from "react";
 import { API_BASE_URL } from "../config/env";
 import TareMasterPanel from "./TareMasterPanel";
+import { ROLE_CASH_MANAGE, ROLE_CASH_VIEW, ROLE_VIEWER } from "../utils/access";
+
+// Peran menentukan halaman yang dipakai; akses tambahan bisa digabung dengan Operator atau Pemantau.
+const MAIN_ROLES = [
+  ["Operator", "Operator (menimbang)"],
+  [ROLE_VIEWER, "Pemantau (hanya melihat laporan)"],
+  ["Admin", "Admin (semua akses)"],
+];
+const EXTRA_ROLES = [
+  [ROLE_CASH_VIEW, "Lihat cashflow"],
+  [ROLE_CASH_MANAGE, "Kelola cashflow (tambah, ubah, hapus)"],
+];
+const mainRoleOf = (roles = []) =>
+  ["Admin", "Operator", ROLE_VIEWER].find((role) => roles.includes(role)) || "Operator";
+const extraRolesOf = (roles = []) => EXTRA_ROLES.map(([role]) => role).filter((role) => roles.includes(role));
+const buildRoles = (main, extras) => (main === "Admin" ? [main] : [main, ...extras]);
 
 export default function AdminPanel({ userRole = [] }) {
   const isAdmin = userRole.includes("Admin");
@@ -252,6 +268,7 @@ export default function AdminPanel({ userRole = [] }) {
   }, [activeSubTab, isAdmin]);
 
   // Handle CRUD untuk User
+  const mainRole = mainRoleOf(userForm.roles_write);
   const handleUserSubmit = async (e) => {
     e.preventDefault();
     setError("");
@@ -267,7 +284,7 @@ export default function AdminPanel({ userRole = [] }) {
         roles_write: userForm.roles_write,
         profile: {
           warehouse: userForm.warehouse ? Number(userForm.warehouse) : null,
-          weighing_scale: userForm.weighing_scale ? Number(userForm.weighing_scale) : null,
+          weighing_scale: userForm.weighing_scale && mainRole !== ROLE_VIEWER ? Number(userForm.weighing_scale) : null,
           // Admin tidak dibatasi.
           weighing_types: userForm.roles_write.includes("Operator") ? userForm.weighing_types || [] : [],
         },
@@ -284,7 +301,7 @@ export default function AdminPanel({ userRole = [] }) {
 
       if (!res.ok) {
         const errData = await res.json();
-        throw new Error(errData.detail || errData.profile?.[0] || errData.username?.[0] || "Gagal menyimpan user.");
+        throw new Error(errData.detail || errData.profile?.[0] || errData.username?.[0] || errData.roles_write?.[0] || "Gagal menyimpan user.");
       }
 
       setSuccess(isEdit ? "User berhasil diperbarui." : "User berhasil ditambahkan.");
@@ -889,29 +906,51 @@ export default function AdminPanel({ userRole = [] }) {
             <label>
               Role / Peran
               <select
-                value={userForm.roles_write[0]}
-                onChange={(e) => setUserForm({ ...userForm, roles_write: [e.target.value] })}
+                value={mainRole}
+                onChange={(e) => setUserForm({ ...userForm, roles_write: buildRoles(e.target.value, extraRolesOf(userForm.roles_write)) })}
               >
-                <option value="Operator">Operator</option>
-                <option value="Admin">Admin</option>
+                {MAIN_ROLES.map(([role, label]) => <option key={role} value={role}>{label}</option>)}
               </select>
             </label>
 
+            {mainRole !== "Admin" && (
+              <fieldset className="admin-access">
+                <legend>Akses Tambahan</legend>
+                {EXTRA_ROLES.map(([role, label]) => {
+                  const extras = extraRolesOf(userForm.roles_write);
+                  return (
+                    <label key={role}>
+                      <input
+                        type="checkbox"
+                        checked={extras.includes(role)}
+                        onChange={(e) => setUserForm({
+                          ...userForm,
+                          roles_write: buildRoles(mainRole, e.target.checked ? [...extras, role] : extras.filter((item) => item !== role)),
+                        })}
+                      />
+                      {label}
+                    </label>
+                  );
+                })}
+                <small>Perubahan akses tampil setelah user keluar lalu masuk lagi.</small>
+              </fieldset>
+            )}
+
             <label>
-              Warehouse Operator
+              Gudang
               <select
                 value={userForm.warehouse}
                 onChange={(e) => setUserForm({ ...userForm, warehouse: e.target.value })}
                 required={userForm.roles_write.includes("Operator")}
               >
-                <option value="">-- Tanpa Gudang --</option>
+                <option value="">{mainRole === ROLE_VIEWER ? "Semua gudang" : "-- Tanpa Gudang --"}</option>
                 {warehouses.map((w) => (
                   <option key={w.id} value={w.id}>{w.name}</option>
                 ))}
               </select>
             </label>
 
-            <label>
+            {mainRole !== ROLE_VIEWER && <label>
               Alat Timbang Operator
               <select
                 value={userForm.weighing_scale}
@@ -925,7 +964,7 @@ export default function AdminPanel({ userRole = [] }) {
                   </option>
                 ))}
               </select>
-            </label>
+            </label>}
 
             {userForm.roles_write.includes("Operator") && (
               <fieldset className="admin-access">
@@ -1003,7 +1042,7 @@ export default function AdminPanel({ userRole = [] }) {
                             username: u.username,
                             password: "",
                             email: u.email || "",
-                            roles_write: u.roles || ["Operator"],
+                            roles_write: buildRoles(mainRoleOf(u.roles), extraRolesOf(u.roles)),
                             warehouse: u.profile?.warehouse || "",
                             weighing_scale: u.profile?.weighing_scale || "",
                             weighing_types: u.profile?.weighing_types || [],

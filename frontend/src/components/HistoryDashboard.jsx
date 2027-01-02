@@ -9,6 +9,7 @@ import CancelPendingDialog from "./CancelPendingDialog";
 import { exportTransactionsToExcel } from "../utils/exportExcel";
 import { exportTransactionsToPdf } from "../utils/exportPdf";
 import { API_BASE_URL } from "../config/env";
+import { canViewCash, warehouseScope } from "../utils/access";
 import { formatKg, formatNumber, formatRupiah } from "../utils/format";
 import { STOCK_LABELS, stockKg, weighLabels } from "../utils/stock";
 
@@ -48,7 +49,7 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
     const dd = String(today.getDate()).padStart(2, "0");
     return `${yyyy}-${mm}-${dd}`;
   });
-  const [selectedWarehouse, setSelectedWarehouse] = useState("");
+  const [selectedWarehouse, setSelectedWarehouse] = useState(() => warehouseScope(userRole, userWarehouse));
   const [activeTabType, setActiveTabType] = useState("detail"); // "detail" atau "summary"
   const [groupByField, setGroupByField] = useState("warehouse_name"); // "warehouse_name", "jenis_muatan", "tujuan", "operator"
 
@@ -62,6 +63,7 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
   });
 
   const isAdmin = userRole?.includes("Admin");
+  const scope = warehouseScope(userRole, userWarehouse);
   const API_BASE = API_BASE_URL;
   const userToken = typeof window !== "undefined" ? localStorage.getItem("user_token") : "";
 
@@ -636,20 +638,22 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
             onChange={(e) => setEndDate(e.target.value)}
           />
         </label>
-        <label>
-          Warehouse
-          <select
-            value={selectedWarehouse}
-            onChange={(e) => setSelectedWarehouse(e.target.value)}
-          >
-            <option value="">-- Semua Warehouse --</option>
-            {warehouses.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        {!scope && (
+          <label>
+            Warehouse
+            <select
+              value={selectedWarehouse}
+              onChange={(e) => setSelectedWarehouse(e.target.value)}
+            >
+              <option value="">-- Semua Warehouse --</option>
+              {warehouses.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {activeTabType === "summary" && (
           <label>
             Kelompokkan Berdasarkan
@@ -716,7 +720,7 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
           selectedWarehouse={selectedWarehouse}
           startDate={startDate}
           endDate={endDate}
-          isAdmin={isAdmin}
+          canViewCash={canViewCash(userRole)}
           token={userToken}
         />
       ) : activeTabType === "summary" ? (

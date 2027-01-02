@@ -8,10 +8,12 @@ import { db } from "../db/db";
 import PrintReceipt from "./PrintReceipt";
 import ChangePasswordDialog from "./ChangePasswordDialog";
 import { refreshSigners } from "../utils/signers";
+import { canEditMaster, canViewCash, canWeigh } from "../utils/access";
 import { applyPrintPrefs, isCombined } from "../utils/printPrefs";
 import PrintKwitansi from "./PrintKwitansi";
 
-export default function PageWrapper({ children, requireAdmin = false }) {
+// allow(roles): siapa yang boleh membuka halaman ini.
+export default function PageWrapper({ children, allow }) {
   const router = useRouter();
   const pathname = usePathname();
   const [token, setToken] = useState(null);
@@ -38,21 +40,22 @@ export default function PageWrapper({ children, requireAdmin = false }) {
       return;
     }
 
-    if (requireAdmin && !savedUser?.roles?.includes("Admin")) {
-      router.push("/");
+    if (allow && !allow(savedUser?.roles)) {
+      router.push(canWeigh(savedUser?.roles) ? "/" : "/history");
       return;
     }
 
     setToken(savedToken);
     setUser(savedUser);
     setLoading(false);
-  }, [router, requireAdmin]);
+  }, [router, allow]);
 
   useEffect(() => {
-    if (!token) return;
+    // Pemantau tidak boleh mengirim timbangan; antrean menunggu Operator masuk.
+    if (!token || !canWeigh(user?.roles)) return;
     const stopSync = startAutoSync();
     return stopSync;
-  }, [token]);
+  }, [token, user]);
 
   useEffect(() => {
     if (!token) return;
@@ -208,16 +211,18 @@ export default function PageWrapper({ children, requireAdmin = false }) {
             </div>
 
             <nav className="sidebar__nav">
-              <button
-                type="button"
-                className={`sidebar__link ${pathname === "/" ? "sidebar__link--active" : ""}`}
-                onClick={() => {
-                  router.push("/");
-                  setIsSidebarOpen(false);
-                }}
-              >
-                Penimbangan
-              </button>
+              {canWeigh(user?.roles) && (
+                <button
+                  type="button"
+                  className={`sidebar__link ${pathname === "/" ? "sidebar__link--active" : ""}`}
+                  onClick={() => {
+                    router.push("/");
+                    setIsSidebarOpen(false);
+                  }}
+                >
+                  Penimbangan
+                </button>
+              )}
               <button
                 type="button"
                 className={`sidebar__link ${pathname === "/history" ? "sidebar__link--active" : ""}`}
@@ -228,7 +233,7 @@ export default function PageWrapper({ children, requireAdmin = false }) {
               >
                 Riwayat & Laporan
               </button>
-              {user?.roles?.includes("Admin") && (
+              {canViewCash(user?.roles) && (
                 <button
                   type="button"
                   className={`sidebar__link ${pathname === "/cashflow" ? "sidebar__link--active" : ""}`}
@@ -240,7 +245,7 @@ export default function PageWrapper({ children, requireAdmin = false }) {
                   Cashflow
                 </button>
               )}
-              {(user?.roles?.includes("Admin") || user?.roles?.includes("Operator")) && (
+              {canEditMaster(user?.roles) && (
                 <div className="sidebar__submenu-container" style={{ width: "100%" }}>
                   <button
                     type="button"

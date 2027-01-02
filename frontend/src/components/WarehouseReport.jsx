@@ -7,13 +7,13 @@ import { exportWarehouseToPdf } from "../utils/exportPdf";
 import { summarizeByCargo, summarizeByWarehouse } from "../utils/warehouseSummary";
 import { formatKg, formatNumber, formatRupiah } from "../utils/format";
 
-/** Laporan per gudang. Kolom kas hanya untuk Admin (API kas khusus Admin). */
-export default function WarehouseReport({ transactions, warehouses, selectedWarehouse, startDate, endDate, isAdmin, token }) {
+/** Laporan per gudang. Kolom kas hanya untuk yang punya akses cashflow. */
+export default function WarehouseReport({ transactions, warehouses, selectedWarehouse, startDate, endDate, canViewCash, token }) {
   const [cashEntries, setCashEntries] = useState([]);
-  const [cashState, setCashState] = useState(isAdmin ? "loading" : "hidden");
+  const [cashState, setCashState] = useState(canViewCash ? "loading" : "hidden");
 
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!canViewCash) return;
     let active = true;
     const params = new URLSearchParams({ date_gte: startDate, date_lte: endDate });
     if (selectedWarehouse) params.set("warehouse_id", selectedWarehouse);
@@ -33,7 +33,7 @@ export default function WarehouseReport({ transactions, warehouses, selectedWare
     return () => {
       active = false;
     };
-  }, [isAdmin, startDate, endDate, selectedWarehouse, token]);
+  }, [canViewCash, startDate, endDate, selectedWarehouse, token]);
 
   // Stok dihitung server karena butuh seluruh riwayat untuk stok awal.
   const [stockRows, setStockRows] = useState([]);

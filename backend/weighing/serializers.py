@@ -18,7 +18,7 @@ from .models import (
 )
 
 
-from .permissions import allowed_weighing_types
+from .permissions import ROLES, allowed_weighing_types, warehouse_scope
 from django.db import transaction
 from django.utils.html import strip_tags
 from django.utils.dateparse import parse_datetime
@@ -427,6 +427,12 @@ class UserSerializer(serializers.ModelSerializer):
         ]
         extra_kwargs = {"password": {"write_only": True, "required": False}}
 
+    def validate_roles_write(self, value):
+        unknown = set(value) - set(ROLES)
+        if unknown:
+            raise serializers.ValidationError(f"Role tidak dikenal: {', '.join(sorted(unknown))}.")
+        return value
+
     def validate(self, attrs):
         roles = attrs.get("roles_write")
         is_operator = roles is not None and "Operator" in roles and "Admin" not in roles
@@ -574,6 +580,12 @@ class CashEntrySerializer(serializers.ModelSerializer):
         warehouse = value("warehouse")
         if not warehouse:
             raise serializers.ValidationError({"warehouse": "Gudang wajib dipilih."})
+        request = self.context.get("request")
+        scope = warehouse_scope(request.user) if request else None
+        if scope is not None and warehouse.pk not in scope:
+            raise serializers.ValidationError(
+                {"warehouse": "Anda hanya dapat mencatat kas gudang Anda sendiri."}
+            )
         if value("entry_type") != "transfer":
             attrs["to_warehouse"] = None
         elif not value("to_warehouse"):

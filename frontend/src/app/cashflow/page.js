@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { db } from "../../components/../db/db";
 import { API_BASE_URL } from "../../components/../config/env";
 import PageWrapper from "../../components/PageWrapper";
+import { canViewCash } from "../../utils/access";
 import CashflowDashboard from "../../components/CashflowDashboard";
 
 export default function CashflowPage() {
@@ -19,7 +20,7 @@ export default function CashflowPage() {
   }, []);
 
   return (
-    <PageWrapper requireAdmin={true}>
+    <PageWrapper allow={canViewCash}>
       <CashflowDashboard
         userRole={user?.roles}
         userWarehouse={{ id: user?.warehouse_id, name: user?.warehouse_name }}

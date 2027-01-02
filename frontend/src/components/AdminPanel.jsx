@@ -8,6 +8,7 @@ import { ROLE_CASH_MANAGE, ROLE_CASH_VIEW, ROLE_VIEWER } from "../utils/access";
 // Peran menentukan halaman yang dipakai; akses tambahan bisa digabung dengan Operator atau Pemantau.
 const MAIN_ROLES = [
   ["Operator", "Operator (menimbang)"],
+  [ROLE_CASH_MANAGE, "Kelola Cashflow (catat kas dan lihat laporan)"],
   [ROLE_VIEWER, "Pemantau (hanya melihat laporan)"],
   ["Admin", "Admin (semua akses)"],
 ];
@@ -15,10 +16,19 @@ const EXTRA_ROLES = [
   [ROLE_CASH_VIEW, "Lihat cashflow"],
   [ROLE_CASH_MANAGE, "Kelola cashflow (tambah, ubah, hapus)"],
 ];
-const mainRoleOf = (roles = []) =>
-  ["Admin", "Operator", ROLE_VIEWER].find((role) => roles.includes(role)) || "Operator";
+// Pengelola kas tersimpan sebagai Pemantau + Kelola Cashflow, jadi tidak bisa menimbang.
+const mainRoleOf = (roles = []) => {
+  if (roles.includes(ROLE_VIEWER) && roles.includes(ROLE_CASH_MANAGE) && !roles.includes("Operator") && !roles.includes("Admin")) {
+    return ROLE_CASH_MANAGE;
+  }
+  return ["Admin", "Operator", ROLE_VIEWER].find((role) => roles.includes(role)) || "Operator";
+};
 const extraRolesOf = (roles = []) => EXTRA_ROLES.map(([role]) => role).filter((role) => roles.includes(role));
-const buildRoles = (main, extras) => (main === "Admin" ? [main] : [main, ...extras]);
+const buildRoles = (main, extras = []) => {
+  if (main === "Admin") return [main];
+  if (main === ROLE_CASH_MANAGE) return [ROLE_VIEWER, ROLE_CASH_MANAGE];
+  return [main, ...extras];
+};
 
 export default function AdminPanel({ userRole = [] }) {
   const isAdmin = userRole.includes("Admin");
@@ -907,16 +917,16 @@ export default function AdminPanel({ userRole = [] }) {
               Role / Peran
               <select
                 value={mainRole}
-                onChange={(e) => setUserForm({ ...userForm, roles_write: buildRoles(e.target.value, extraRolesOf(userForm.roles_write)) })}
+                onChange={(e) => setUserForm({ ...userForm, roles_write: buildRoles(e.target.value) })}
               >
                 {MAIN_ROLES.map(([role, label]) => <option key={role} value={role}>{label}</option>)}
               </select>
             </label>
 
-            {mainRole !== "Admin" && (
+            {(mainRole === "Operator" || mainRole === ROLE_VIEWER) && (
               <fieldset className="admin-access">
                 <legend>Akses Tambahan</legend>
-                {EXTRA_ROLES.map(([role, label]) => {
+                {EXTRA_ROLES.filter(([role]) => mainRole === "Operator" || role !== ROLE_CASH_MANAGE).map(([role, label]) => {
                   const extras = extraRolesOf(userForm.roles_write);
                   return (
                     <label key={role}>
@@ -943,14 +953,14 @@ export default function AdminPanel({ userRole = [] }) {
                 onChange={(e) => setUserForm({ ...userForm, warehouse: e.target.value })}
                 required={userForm.roles_write.includes("Operator")}
               >
-                <option value="">{mainRole === ROLE_VIEWER ? "Semua gudang" : "-- Tanpa Gudang --"}</option>
+                <option value="">{userForm.roles_write.includes(ROLE_VIEWER) ? "Semua gudang" : "-- Tanpa Gudang --"}</option>
                 {warehouses.map((w) => (
                   <option key={w.id} value={w.id}>{w.name}</option>
                 ))}
               </select>
             </label>
 
-            {mainRole !== ROLE_VIEWER && <label>
+            {!userForm.roles_write.includes(ROLE_VIEWER) && <label>
               Alat Timbang Operator
               <select
                 value={userForm.weighing_scale}

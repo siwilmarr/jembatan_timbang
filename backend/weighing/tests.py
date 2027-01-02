@@ -320,6 +320,17 @@ class MasterTareAndCancelTests(APITestCase):
         self.client.force_authenticate(viewer)
         self.assertEqual(self.client.get("/api/weighing/").json()["count"], 0)
 
+    def test_cash_manager_manages_all_warehouses_but_cannot_weigh(self):
+        entry = self.cash(Warehouse.objects.create(name="Kas A", code="KA"))
+        manager = User.objects.create_user("pengelola", password="x")
+        for name in ("Pemantau", "Kelola Cashflow"):
+            manager.groups.add(Group.objects.get_or_create(name=name)[0])
+        self.client.force_authenticate(manager)
+        url = f"/api/cash-entries/{entry.pk}/"
+        self.assertEqual(self.client.patch(url, {"amount": 7}).status_code, 200)
+        self.assertEqual(self.client.delete(url).status_code, 204)
+        self.assertEqual(self.client.post("/api/weighing/sync/", [self.payload()], format="json").status_code, 403)
+
     def test_pending_list_marks_types_outside_operator_access(self):
         self.sync(self.payload(
             berat_tara_kg=None, tare_from_master=False, second_weigh_at=None, weighing_type="Umum"

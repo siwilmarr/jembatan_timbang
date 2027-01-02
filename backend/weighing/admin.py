@@ -95,7 +95,7 @@ class SiteProfileAdmin(admin.ModelAdmin):
 
 @admin.register(PriceList)
 class PriceListAdmin(admin.ModelAdmin):
-    list_display = ("id", "cargo_name", "price_per_kg", "effective_date", "note", "created_at")
-    list_filter = ("cargo_name", "effective_date")
+    list_display = ("id", "warehouse", "cargo_name", "price_per_kg", "effective_date", "note", "created_at")
+    list_filter = ("warehouse", "cargo_name", "effective_date")
     search_fields = ("cargo_name", "note")
     ordering = ("-effective_date", "-created_at")

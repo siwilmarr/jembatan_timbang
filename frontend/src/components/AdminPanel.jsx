@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { API_BASE_URL } from "../config/env";
 import TareMasterPanel from "./TareMasterPanel";
+import { cargoNameIn, currentPrice, localToday } from "../utils/priceList";
 import { ROLE_CASH_MANAGE, ROLE_CASH_VIEW, ROLE_VIEWER } from "../utils/access";
 
 // Peran menentukan halaman yang dipakai; akses tambahan bisa digabung dengan Operator atau Pemantau.
@@ -16,6 +17,8 @@ const EXTRA_ROLES = [
   [ROLE_CASH_VIEW, "Lihat cashflow"],
   [ROLE_CASH_MANAGE, "Kelola cashflow (tambah, ubah, hapus)"],
 ];
+const emptyPrice = () => ({ id: null, warehouse: "", cargo_name: "", price_per_kg: "", effective_date: localToday(), note: "" });
+
 // Pengelola kas tersimpan sebagai Pemantau + Kelola Cashflow, jadi tidak bisa menimbang.
 const mainRoleOf = (roles = []) => {
   if (roles.includes(ROLE_VIEWER) && roles.includes(ROLE_CASH_MANAGE) && !roles.includes("Operator") && !roles.includes("Admin")) {
@@ -154,13 +157,7 @@ export default function AdminPanel({ userRole = [] }) {
   });
 
   const [priceLists, setPriceLists] = useState([]);
-  const [priceListForm, setPriceListForm] = useState({
-    id: null,
-    cargo_name: "",
-    price_per_kg: "",
-    effective_date: new Date().toISOString().split("T")[0],
-    note: "",
-  });
+  const [priceListForm, setPriceListForm] = useState(emptyPrice);
 
 
   const API_BASE = API_BASE_URL;
@@ -225,10 +222,12 @@ export default function AdminPanel({ userRole = [] }) {
           setProfilesList(Array.isArray(data) ? data : (data.results || []));
         }
       } else if (activeSubTab === "price-list") {
-        const [plRes, cRes] = await Promise.all([
+        const [plRes, cRes, wRes] = await Promise.all([
           fetch(`${API_BASE}/price-lists/`, { headers }),
           fetch(`${API_BASE}/cargos/`, { headers }),
+          fetch(`${API_BASE}/warehouses/`, { headers }),
         ]);
+        if (wRes.ok) setWarehouses(await wRes.json());
         if (plRes.ok) {
           const data = await plRes.json();
           setPriceLists(Array.isArray(data) ? data : (data.results || []));
@@ -690,6 +689,7 @@ export default function AdminPanel({ userRole = [] }) {
       const url = isEdit ? `${API_BASE}/price-lists/${priceListForm.id}/` : `${API_BASE}/price-lists/`;
       const method = isEdit ? "PUT" : "POST";
       const payload = {
+        warehouse: priceListForm.warehouse || null,
         cargo_name: priceListForm.cargo_name.trim(),
         price_per_kg: parseFloat(priceListForm.price_per_kg),
         effective_date: priceListForm.effective_date,
@@ -714,13 +714,7 @@ export default function AdminPanel({ userRole = [] }) {
 
       showToast(isEdit ? "Master harga berhasil diperbarui." : "Master harga berhasil ditambahkan.", "success");
       setSuccess(isEdit ? "Master harga diperbarui." : "Master harga ditambahkan.");
-      setPriceListForm({
-        id: null,
-        cargo_name: "",
-        price_per_kg: "",
-        effective_date: new Date().toISOString().split("T")[0],
-        note: "",
-      });
+      setPriceListForm(emptyPrice());
       fetchData();
     } catch (err) {
       setError(err.message);
@@ -2009,17 +2003,7 @@ export default function AdminPanel({ userRole = [] }) {
 
       {/* SECTION MASTER HARGA */}
       {isAdmin && !loading && activeSubTab === "price-list" && (() => {
-        const todayStr = new Date().toISOString().split("T")[0];
-        // Cari harga aktif untuk setiap jenis muatan (effective_date <= todayStr, yang paling baru)
-        const activePriceMap = {};
-        priceLists.forEach((pl) => {
-          if (pl.effective_date <= todayStr) {
-            const key = pl.cargo_name.toLowerCase();
-            if (!activePriceMap[key] || pl.effective_date > activePriceMap[key].effective_date) {
-              activePriceMap[key] = pl;
-            }
-          }
-        });
+        const todayStr = localToday();
 
         return (
           <div className="admin-split">
@@ -2027,18 +2011,34 @@ export default function AdminPanel({ userRole = [] }) {
             <form onSubmit={handlePriceListSubmit} className="weighing-form admin-card">
               <h3>{priceListForm.id ? "Edit Master Harga" : "Tambah Master Harga"}</h3>
               <p style={{ fontSize: "0.85rem", color: "#64748b", marginTop: "-0.5rem", marginBottom: "1rem" }}>
-                Harga per kg berdasarkan jenis muatan dan tanggal mulai berlaku efektif.
+                Harga khusus gudang dipakai lebih dulu. Gudang tanpa harga sendiri memakai harga Semua gudang.
               </p>
 
               <label>
+                Gudang
+                <select
+                  value={priceListForm.warehouse}
+                  onChange={(e) => setPriceListForm({ ...priceListForm, warehouse: e.target.value })}
+                >
+                  <option value="">Semua gudang</option>
+                  {warehouses.map((w) => (
+                    <option key={w.id} value={w.id}>{w.name}</option>
+                  ))}
+                </select>
+              </label>
+
+              <label>
                 Jenis Muatan <span style={{ color: "red" }}>*</span>
-                {cargos.length > 0 ? (
+                {cargos.length > 0 || priceListForm.cargo_name ? (
                   <select
                     value={priceListForm.cargo_name}
                     onChange={(e) => setPriceListForm({ ...priceListForm, cargo_name: e.target.value })}
                     required
                   >
                     <option value="">-- Pilih Jenis Muatan --</option>
+                    {priceListForm.cargo_name && !cargos.some((c) => c.name === priceListForm.cargo_name) && (
+                      <option value={priceListForm.cargo_name}>{priceListForm.cargo_name} (tidak ada di Kelola Muatan)</option>
+                    )}
                     {cargos.map((c) => (
                       <option key={c.id} value={c.name}>{c.name}</option>
                     ))}
@@ -2094,13 +2094,7 @@ export default function AdminPanel({ userRole = [] }) {
                   <button
                     type="button"
                     className="btn-secondary"
-                    onClick={() => setPriceListForm({
-                      id: null,
-                      cargo_name: "",
-                      price_per_kg: "",
-                      effective_date: new Date().toISOString().split("T")[0],
-                      note: "",
-                    })}
+                    onClick={() => setPriceListForm(emptyPrice())}
                   >
                     Batal
                   </button>
@@ -2113,6 +2107,7 @@ export default function AdminPanel({ userRole = [] }) {
               <table className="history-table">
                 <thead>
                   <tr>
+                    <th>Gudang</th>
                     <th>Jenis Muatan</th>
                     <th>Harga / kg</th>
                     <th>Berlaku Mulai</th>
@@ -2124,26 +2119,27 @@ export default function AdminPanel({ userRole = [] }) {
                 <tbody>
                   {priceLists.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="text-center text-muted" style={{ padding: "2rem" }}>
+                      <td colSpan={7} className="text-center text-muted" style={{ padding: "2rem" }}>
                         Belum ada data master harga. Silakan tambahkan harga per jenis muatan melalui form di samping.
                       </td>
                     </tr>
                   ) : (
                     priceLists.map((p) => {
                       const isFuture = p.effective_date > todayStr;
-                      const isActive = !isFuture && activePriceMap[p.cargo_name.toLowerCase()]?.id === p.id;
+                      const isActive = !isFuture && currentPrice(priceLists, p.cargo_name, p.warehouse)?.id === p.id;
 
                       return (
                         <tr key={p.id}>
+                          <td>{p.warehouse_name || "Semua gudang"}</td>
                           <td className="font-semibold">{p.cargo_name}</td>
                           <td style={{ fontWeight: "700", color: "#0f172a" }}>
                             Rp {Number(p.price_per_kg).toLocaleString("id-ID")}
                           </td>
-                          <td>{p.effective_date}</td>
+                          <td>{p.effective_date.split("-").reverse().join("/")}</td>
                           <td>
                             {isFuture ? (
                               <span style={{ background: "#fef3c7", color: "#92400e", padding: "0.25rem 0.6rem", borderRadius: "9999px", fontSize: "0.75rem", fontWeight: "600" }}>
-                                ⏳ Akan Datang
+                                Akan Datang
                               </span>
                             ) : isActive ? (
                               <span style={{ background: "#dcfce7", color: "#166534", padding: "0.25rem 0.6rem", borderRadius: "9999px", fontSize: "0.75rem", fontWeight: "600" }}>
@@ -2167,8 +2163,9 @@ export default function AdminPanel({ userRole = [] }) {
                                 className="btn-table-edit"
                                 onClick={() => setPriceListForm({
                                   id: p.id,
-                                  cargo_name: p.cargo_name,
-                                  price_per_kg: p.price_per_kg,
+                                  warehouse: p.warehouse ?? "",
+                                  cargo_name: cargoNameIn(cargos, p.cargo_name),
+                                  price_per_kg: Number(p.price_per_kg),
                                   effective_date: p.effective_date,
                                   note: p.note || "",
                                 })}

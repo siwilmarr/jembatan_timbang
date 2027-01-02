@@ -362,7 +362,11 @@ class WeighingTransaction(models.Model):
                     gross_tx.created_at_local or tare_tx.created_at_local
                 )
                 if cargo_name:
-                    pl = PriceList.get_price_for(cargo_name, ref_dt.date())
+                    pl = PriceList.get_price_for(
+                        cargo_name,
+                        ref_dt.date(),
+                        gross_tx.warehouse_id or tare_tx.warehouse_id,
+                    )
                     if pl:
                         harga_kg = pl.price_per_kg
 
@@ -435,8 +439,17 @@ class PriceList(models.Model):
     """
     Master harga per kg berdasarkan jenis muatan dan tanggal efektif.
     Sistem otomatis memilih harga yang berlaku pada tanggal transaksi.
+    Tanpa gudang = berlaku di semua gudang yang tidak punya harga sendiri.
     """
 
+    warehouse = models.ForeignKey(
+        Warehouse,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="+",
+        verbose_name="Gudang",
+    )
     cargo_name = models.CharField(
         max_length=100,
         verbose_name="Jenis Muatan",
@@ -462,17 +475,24 @@ class PriceList(models.Model):
         return f"{self.cargo_name} - Rp {self.price_per_kg:,.0f}/kg (berlaku {self.effective_date})"
 
     @classmethod
-    def get_price_for(cls, cargo_name, on_date):
+    def get_price_for(cls, cargo_name, on_date, warehouse_id=None):
         """
         Ambil harga per kg yang berlaku untuk jenis muatan tertentu
         pada tanggal tertentu. Pilih harga dengan effective_date terbaru
-        yang tidak melebihi on_date.
+        yang tidak melebihi on_date. Harga khusus gudang didahulukan dari
+        harga semua gudang.
         """
         return (
             cls.objects.filter(
-                cargo_name__iexact=cargo_name, effective_date__lte=on_date
+                models.Q(warehouse=None) | models.Q(warehouse=warehouse_id),
+                cargo_name__iexact=cargo_name,
+                effective_date__lte=on_date,
             )
-            .order_by("-effective_date", "-created_at")
+            .order_by(
+                models.F("warehouse").asc(nulls_last=True),
+                "-effective_date",
+                "-created_at",
+            )
             .first()
         )
 

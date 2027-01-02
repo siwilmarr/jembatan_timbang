@@ -7,7 +7,7 @@ from rest_framework.authtoken.models import Token
 from django.test import override_settings
 from rest_framework.test import APITestCase
 
-from .models import CancelledTransaction, TareMaster, Unit, CashEntry, UserProfile, Warehouse, WeighingTransaction, WeighingType
+from .models import Cargo, PriceList, CancelledTransaction, TareMaster, Unit, CashEntry, UserProfile, Warehouse, WeighingTransaction, WeighingType
 
 
 @override_settings(SECURE_SSL_REDIRECT=False)
@@ -96,6 +96,31 @@ class OperatorOverwriteTests(APITestCase):
         result = self.sync(tare)
         self.assertEqual(result["synced_count"], 1, result["failed"])
         self.assertEqual(self.row().berat_bersih_kg, 12000)
+
+    def test_price_per_warehouse_wins_over_general_price(self):
+        own = self.operator.profile.warehouse
+        other = Warehouse.objects.create(name="Selatan", code="S")
+        cargo = Cargo.objects.create(name="Pasir")
+        for warehouse, price, date in (
+            (None, 500, "2025-12-31"), (own, 700, "2025-01-01"), (own, 999, "2026-06-01"), (other, 900, "2025-12-31")
+        ):
+            PriceList.objects.create(warehouse=warehouse, cargo_name="PASIR", price_per_kg=price, effective_date=date)
+        prices = {row["price_per_kg"] for row in self.client.get("/api/price-lists/").json()}
+        self.assertEqual(prices, {"500.00", "700.00", "999.00"})
+        third = Warehouse.objects.create(name="Timur", code="T")
+        for warehouse, price in ((own, 700), (other, 900), (third, 500), (None, 500)):
+            pk = warehouse and warehouse.pk
+            self.assertEqual(PriceList.get_price_for("Pasir", "2026-01-01", pk).price_per_kg, price)
+
+        first = {**self.first, "harga_per_kg": "0", "jenis_muatan": "Pasir"}
+        self.sync(first)
+        self.sync({**first, "id": str(uuid.uuid4()), "jenis_timbang": "tare", "berat_kg": "8000.00"})
+        self.assertEqual(self.row().harga_per_kg, 700)
+
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(len(self.client.get("/api/price-lists/").json()), 4)
+        self.client.patch(f"/api/cargos/{cargo.pk}/", {"name": "Pasir Halus"})
+        self.assertEqual(PriceList.objects.filter(cargo_name="Pasir Halus").count(), 4)
 
     def test_one_broken_item_does_not_block_the_batch(self):
         other = {**self.first, "id": str(uuid.uuid4()), "nomor_polisi": "B 9 ZZ"}

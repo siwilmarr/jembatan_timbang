@@ -81,6 +81,15 @@ class CargoSerializer(serializers.ModelSerializer):
     def validate_name(self, value):
         return strip_tags(value).strip() if value else value
 
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        # Master harga menyimpan nama muatan, jadi ikut diganti.
+        old_name = instance.name
+        cargo = super().update(instance, validated_data)
+        if cargo.name != old_name:
+            PriceList.objects.filter(cargo_name__iexact=old_name).update(cargo_name=cargo.name)
+        return cargo
+
 
 class UnitSerializer(serializers.ModelSerializer):
     class Meta:
@@ -538,10 +547,14 @@ class SiteProfileSerializer(serializers.ModelSerializer):
 
 
 class PriceListSerializer(serializers.ModelSerializer):
+    warehouse_name = serializers.ReadOnlyField(source="warehouse.name", default=None)
+
     class Meta:
         model = PriceList
         fields = [
             "id",
+            "warehouse",
+            "warehouse_name",
             "cargo_name",
             "price_per_kg",
             "effective_date",

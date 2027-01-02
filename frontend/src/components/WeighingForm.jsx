@@ -6,6 +6,7 @@ import { saveTransactionLocally, db } from "../db/db";
 import { API_BASE_URL } from "../config/env";
 import { inScope } from "../utils/access";
 import { formatKg, formatRupiah } from "../utils/format";
+import { priceFor } from "../utils/priceList";
 import { STOCK_LABELS, stockDirection } from "../utils/stock";
 
 function getLocalISOString() {
@@ -361,20 +362,9 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
 
   const canSave = lockedWeight !== null && form.nomor_polisi.trim() !== "" && !isSubmitting;
 
-  // Cari master harga yang aktif untuk jenis muatan tertentu pada tanggal hari ini
-  const getActivePriceForCargo = (cargoName) => {
-    if (!cargoName || !priceLists || priceLists.length === 0) return null;
-    const todayStr = new Date().toISOString().split("T")[0];
-    const matching = priceLists.filter(
-      (pl) =>
-        pl.cargo_name &&
-        pl.cargo_name.trim().toLowerCase() === cargoName.trim().toLowerCase() &&
-        pl.effective_date <= todayStr
-    );
-    if (matching.length === 0) return null;
-    matching.sort((a, b) => b.effective_date.localeCompare(a.effective_date));
-    return matching[0];
-  };
+  // Master harga yang berlaku hari ini di gudang tempat menimbang.
+  const getActivePriceForCargo = (cargoName) =>
+    priceFor(priceLists, cargoName, userWarehouse?.id || activeCycle?.warehouse_id);
 
   const handlePriceChange = (e) => {
     const formatted = formatNumberWithDots(e.target.value);
@@ -387,11 +377,14 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
   const handleCargoChange = (e) => {
     const selectedCargo = e.target.value;
     const activePrice = getActivePriceForCargo(selectedCargo);
+    // Harga master muatan sebelumnya jangan terbawa ke muatan yang belum punya harga.
+    const previous = getActivePriceForCargo(form.jenis_muatan);
+    const carried = previous && parseNumberFromDots(form.harga_per_kg) === Number(previous.price_per_kg);
     setForm((prev) => ({
       ...prev,
       jenis_muatan: selectedCargo,
       // Auto-fill harga_per_kg jika ada di master harga, format bertitik ribuan
-      harga_per_kg: activePrice ? formatNumberWithDots(Number(activePrice.price_per_kg)) : prev.harga_per_kg,
+      harga_per_kg: activePrice ? formatNumberWithDots(Number(activePrice.price_per_kg)) : carried ? "" : prev.harga_per_kg,
     }));
   };
 

@@ -688,13 +688,21 @@ class PriceListViewSet(viewsets.ModelViewSet):
       POST   /api/price-lists/        -> Tambah harga baru
       PUT    /api/price-lists/<id>/   -> Edit harga
       DELETE /api/price-lists/<id>/   -> Hapus harga
-      GET    /api/price-lists/active/?cargo_name=...&date=... -> Ambil harga aktif
+      GET    /api/price-lists/active/?cargo_name=...&date=...&warehouse_id=... -> Ambil harga aktif
     """
 
-    queryset = PriceList.objects.all().order_by("-effective_date", "-created_at")
+    queryset = PriceList.objects.select_related("warehouse").order_by(
+        "-effective_date", "-created_at"
+    )
     serializer_class = PriceListSerializer
     permission_classes = [IsAdminOrReadOnlyMaster]
     pagination_class = None
+
+    def get_queryset(self):
+        """Selain Admin hanya menerima harga gudangnya dan harga semua gudang."""
+        scope = warehouse_scope(self.request.user)
+        qs = super().get_queryset()
+        return qs if scope is None else qs.filter(Q(warehouse=None) | Q(warehouse__in=scope))
 
     @action(detail=False, methods=["get"], url_path="active")
     def get_active_price(self, request):
@@ -714,7 +722,10 @@ class PriceListViewSet(viewsets.ModelViewSet):
         if not target_date:
             target_date = timezone.now().date()
 
-        price_obj = PriceList.get_price_for(cargo_name, target_date)
+        warehouse_id = request.query_params.get("warehouse_id", "")
+        price_obj = PriceList.get_price_for(
+            cargo_name, target_date, int(warehouse_id) if warehouse_id.isdigit() else None
+        )
         if price_obj:
             return Response(PriceListSerializer(price_obj).data)
         return Response(

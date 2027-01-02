@@ -32,7 +32,7 @@ export const DEFAULT_PRINT = {
   customHeight: 297,
   customCombine: true,
   title: "BUKTI PENIMBANGAN",
-  kopNote: "Hati-Hati...Patuhi Rambu Lalu Lintas...",
+  footerNote: "Hati-Hati...Patuhi Rambu Lalu Lintas...",
   checkerTitle: "Checker",
   checkerName: "DANAR",
   showTarif: true,
@@ -45,7 +45,9 @@ export function loadPrintPrefs() {
     const stored = JSON.parse(localStorage.getItem(KEY) || "{}");
     // Simpanan lama belum punya empat margin: pakai bawaan kertasnya.
     const margins = stored.marginLeft === undefined ? paperMargins(stored.paper) : {};
-    return { ...DEFAULT_PRINT, ...stored, ...margins };
+    // Tulisan ini dulu disimpan sebagai kopNote.
+    const footerNote = stored.footerNote ?? stored.kopNote ?? DEFAULT_PRINT.footerNote;
+    return { ...DEFAULT_PRINT, ...stored, ...margins, footerNote };
   } catch {
     return DEFAULT_PRINT;
   }

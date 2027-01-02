@@ -7,7 +7,7 @@ const TEXTS = [
   ["title", "Judul bukti timbang"],
   ["checkerTitle", "Jabatan tanda tangan ketiga"],
   ["checkerName", "Nama tanda tangan ketiga"],
-  ["kopNote", "Tulisan di bawah kop"],
+  ["footerNote", "Tulisan di bawah tiket (footer)"],
   ["receiptSigner", "Nama penerima di kuitansi"],
   ["receiptCode", "Kode pada nomor kuitansi"],
 ];

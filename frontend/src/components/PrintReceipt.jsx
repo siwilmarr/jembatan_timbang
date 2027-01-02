@@ -100,7 +100,6 @@ export default function PrintReceipt({ transaction, siteProfile }) {
           <div className="tiket__perusahaan">{kop.name}</div>
           {kop.address && <div className="tiket__alamat">{kop.address}</div>}
           {kop.contact && <div>{kop.contact}</div>}
-          {print.kopNote && <div>{print.kopNote}</div>}
         </div>
         <div className="tiket__judul">{print.title}</div>
 
@@ -139,6 +138,7 @@ export default function PrintReceipt({ transaction, siteProfile }) {
             </div>
           ))}
         </div>
+        {print.footerNote && <div className="tiket__catatan">{print.footerNote}</div>}
       </div>
     </div>
   );

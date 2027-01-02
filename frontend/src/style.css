@@ -1123,6 +1123,12 @@ select:focus {
     margin-top: 0.62in;
   }
 
+  .tiket__catatan {
+    text-align: center;
+    font-size: 9pt;
+    padding-top: 3px;
+  }
+
   /* ==============================================================
      2. FORMAT KUITANSI FORMAL (SETENGAH A4 / 210mm x 148mm)
      ============================================================== */

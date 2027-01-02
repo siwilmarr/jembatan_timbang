@@ -70,11 +70,12 @@ export default function WarehouseReport({ transactions, warehouses, selectedWare
     ["timbangan", "Timbangan", formatNumber],
     ["selesai", "Selesai", formatNumber],
     ["netto", "Berat Bersih", formatKg],
+    ["pembelian", "Pembelian", formatRupiah],
     ["pendapatan", "Pendapatan", formatRupiah],
     ...(showCash
       ? [
-          ["masuk", "Kas Masuk", formatRupiah],
-          ["keluar", "Pengeluaran", formatRupiah],
+          ["masuk", "Kas Masuk Lain", formatRupiah],
+          ["keluar", "Pengeluaran Lain", formatRupiah],
           ["transferMasuk", "Transfer Masuk", formatRupiah],
           ["transferKeluar", "Transfer Keluar", formatRupiah],
           ["saldo", "Saldo Periode", formatRupiah],
@@ -182,13 +183,14 @@ export default function WarehouseReport({ transactions, warehouses, selectedWare
               <th>Jenis Muatan</th>
               <th>Transaksi Selesai</th>
               <th>Berat Bersih</th>
+              <th>Pembelian</th>
               <th>Pendapatan</th>
             </tr>
           </thead>
           <tbody>
             {cargoRows.length === 0 ? (
               <tr>
-                <td colSpan={5} className="text-center text-muted">Belum ada timbangan selesai pada periode ini.</td>
+                <td colSpan={6} className="text-center text-muted">Belum ada timbangan selesai pada periode ini.</td>
               </tr>
             ) : (
               cargoRows.map((row) => (
@@ -197,6 +199,7 @@ export default function WarehouseReport({ transactions, warehouses, selectedWare
                   <td>{row.muatan}</td>
                   <td>{row.count}</td>
                   <td>{formatKg(row.netto)}</td>
+                  <td>{formatRupiah(row.pembelian)}</td>
                   <td>{formatRupiah(row.pendapatan)}</td>
                 </tr>
               ))

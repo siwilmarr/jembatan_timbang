@@ -4,12 +4,21 @@ import { useEffect, useState } from "react";
 import { db } from "../db/db";
 import { fetchAllRows } from "../services/api";
 import CashEntries, { localDate } from "./CashEntries";
-import { summarizeByWarehouse } from "../utils/warehouseSummary";
+import { isDuplicateRow } from "../utils/stock";
+import { addWeighMoney, summarizeByWarehouse } from "../utils/warehouseSummary";
 import { API_BASE_URL } from "../config/env";
 import { exportCashflowToExcel } from "../utils/exportExcel";
 import { exportCashflowToPdf } from "../utils/exportPdf";
 import { canManageCash, warehouseScope } from "../utils/access";
 import { formatKg, formatNumber, formatRupiah } from "../utils/format";
+
+const weighTotal = (row) => row.pembelian + row.pendapatan;
+const RED = "#dc2626";
+const GREEN = "#16a34a";
+const shortRupiah = (value) =>
+  value >= 1_000_000
+    ? `${formatNumber(Math.round(value / 100_000) / 10)}jt`
+    : value >= 1_000 ? `${formatNumber(Math.round(value / 1_000))}rb` : formatNumber(value);
 
 export default function CashflowDashboard({ userRole, userWarehouse }) {
   const scope = warehouseScope(userRole, userWarehouse);
@@ -118,7 +127,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
       }
 
       // Hanya transaksi yang sudah selesai siklus (ada berat_bersih_kg)
-      rows = rows.filter((tx) => tx.berat_bersih_kg != null);
+      rows = rows.filter((tx) => tx.berat_bersih_kg != null && !isDuplicateRow(tx));
 
       setTransactions(rows);
       await loadCashEntries();
@@ -139,12 +148,12 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
     const map = {};
     for (const tx of transactions) {
       const key = tx.customer_supplier?.trim() || "(Tanpa Customer)";
-      if (!map[key]) map[key] = { customer: key, count: 0, netto: 0, pendapatan: 0 };
+      if (!map[key]) map[key] = { customer: key, count: 0, netto: 0, pembelian: 0, pendapatan: 0 };
       map[key].count += 1;
       map[key].netto += parseFloat(tx.berat_bersih_kg || 0);
-      map[key].pendapatan += parseFloat(tx.total_harga || 0);
+      addWeighMoney(map[key], tx);
     }
-    return Object.values(map).sort((a, b) => b.pendapatan - a.pendapatan);
+    return Object.values(map).sort((a, b) => weighTotal(b) - weighTotal(a));
   })();
 
   // --- Hitung breakdown per Jenis Muatan ---
@@ -152,10 +161,10 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
     const map = {};
     for (const tx of transactions) {
       const key = tx.jenis_muatan?.trim() || "(Tanpa Muatan)";
-      if (!map[key]) map[key] = { muatan: key, count: 0, netto: 0, pendapatan: 0 };
+      if (!map[key]) map[key] = { muatan: key, count: 0, netto: 0, pembelian: 0, pendapatan: 0 };
       map[key].count += 1;
       map[key].netto += parseFloat(tx.berat_bersih_kg || 0);
-      map[key].pendapatan += parseFloat(tx.total_harga || 0);
+      addWeighMoney(map[key], tx);
     }
     return Object.values(map).sort((a, b) => b.netto - a.netto);
   })();
@@ -167,10 +176,10 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
       const dateKey = new Date(tx.created_at_local).toLocaleDateString("id-ID", {
         year: "numeric", month: "2-digit", day: "2-digit",
       });
-      if (!map[dateKey]) map[dateKey] = { date: dateKey, count: 0, netto: 0, pendapatan: 0, rawDate: new Date(tx.created_at_local) };
+      if (!map[dateKey]) map[dateKey] = { date: dateKey, count: 0, netto: 0, pembelian: 0, pendapatan: 0, rawDate: new Date(tx.created_at_local) };
       map[dateKey].count += 1;
       map[dateKey].netto += parseFloat(tx.berat_bersih_kg || 0);
-      map[dateKey].pendapatan += parseFloat(tx.total_harga || 0);
+      addWeighMoney(map[dateKey], tx);
     }
     return Object.values(map).sort((a, b) => a.rawDate - b.rawDate);
   })();
@@ -178,7 +187,8 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
   const grandTotal = {
     count: transactions.length,
     netto: transactions.reduce((s, tx) => s + parseFloat(tx.berat_bersih_kg || 0), 0),
-    pendapatan: transactions.reduce((s, tx) => s + parseFloat(tx.total_harga || 0), 0),
+    pembelian: dailySummary.reduce((s, d) => s + d.pembelian, 0),
+    pendapatan: dailySummary.reduce((s, d) => s + d.pendapatan, 0),
     tanpaharga: transactions.filter((tx) => !tx.total_harga || Number(tx.total_harga) === 0).length,
   };
 
@@ -199,7 +209,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
       {/* Header */}
       <header className="history-dashboard__header">
         <h2>Cashflow</h2>
-        <p>Pendapatan timbang ditambah kas masuk dan keluar</p>
+        <p>Barang masuk dicatat sebagai pembelian (uang keluar), barang keluar sebagai pendapatan</p>
       </header>
 
       {/* Filter */}
@@ -259,8 +269,12 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
           <span className="stat-card__title">Total Berat Bersih</span>
           <span className="stat-card__value">{fmtKg(grandTotal.netto)}</span>
         </div>
-        <div className="stat-card" style={{ background: "linear-gradient(135deg,#f0fdf4,#dcfce7)", borderColor: "#86efac" }}>
-          <span className="stat-card__title">Total Pendapatan</span>
+        <div className="stat-card">
+          <span className="stat-card__title">Pembelian (Barang Masuk)</span>
+          <span className="stat-card__value" style={{ color: RED }}>{fmt(grandTotal.pembelian)}</span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-card__title">Pendapatan (Barang Keluar)</span>
           <span className="stat-card__value" style={{ color: "#16a34a" }}>{fmt(grandTotal.pendapatan)}</span>
         </div>
         <div className="stat-card">
@@ -268,7 +282,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
           <span className="stat-card__value">{cashUnavailable ? "-" : fmt(cashIn)}</span>
         </div>
         <div className="stat-card">
-          <span className="stat-card__title">Pengeluaran</span>
+          <span className="stat-card__title">Pengeluaran Lain</span>
           <span className="stat-card__value" style={{ color: "#dc2626" }}>{cashUnavailable ? "-" : fmt(cashOut)}</span>
         </div>
         <div className="stat-card">
@@ -306,9 +320,10 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
             <thead>
               <tr>
                 <th>Gudang</th>
-                <th>Pendapatan Timbang</th>
-                <th>Kas Masuk</th>
-                <th>Pengeluaran</th>
+                <th>Pembelian</th>
+                <th>Pendapatan</th>
+                <th>Kas Masuk Lain</th>
+                <th>Pengeluaran Lain</th>
                 <th>Transfer Masuk</th>
                 <th>Transfer Keluar</th>
                 <th>Saldo Periode</th>
@@ -318,6 +333,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
               {warehouseSummary.map((row) => (
                 <tr key={row.id}>
                   <td className="font-semibold">{row.name}</td>
+                  <td>{fmt(row.pembelian)}</td>
                   <td>{fmt(row.pendapatan)}</td>
                   <td>{fmt(row.masuk)}</td>
                   <td>{fmt(row.keluar)}</td>
@@ -343,31 +359,29 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
         onChanged={loadCashEntries}
       />
 
-      {/* Grafik Batang Pendapatan Harian */}
+      {/* Grafik Batang Harian */}
       {!loading && dailySummary.length > 0 && (
         <section className="history-dashboard__table-container" style={{ marginTop: "1.5rem" }}>
           <h3 style={{ padding: "1rem 1.5rem 0.5rem", margin: 0, fontSize: "1rem", fontWeight: 700, color: "#1e293b" }}>
-            Grafik Pendapatan Per Hari
+            Grafik Uang Timbangan Per Hari
           </h3>
           <div style={{ padding: "0.4rem 0.7rem", overflowX: "auto" }}>
             {/* Label sumbu Y (opsional petunjuk) */}
             <p style={{ fontSize: "0.75rem", color: "#94a3b8", margin: "0 0 0.3rem 0" }}>
-              Tinggi batang mencerminkan total pendapatan per hari. Arahkan kursor ke batang untuk melihat detail.
+              <span style={{ color: RED, fontWeight: 600 }}>Merah: pembelian</span>, <span style={{ color: GREEN, fontWeight: 600 }}>hijau: pendapatan</span>. Arahkan kursor ke batang untuk melihat detail.
             </p>
             <div style={{ display: "flex", alignItems: "flex-end", gap: "8px", minHeight: "95px", paddingBottom: "0.5rem", borderBottom: "2px solid #e2e8f0" }}>
               {(() => {
-                const maxPendapatan = Math.max(...dailySummary.map((d) => d.pendapatan), 1);
+                const highest = Math.max(...dailySummary.flatMap((d) => [d.pembelian, d.pendapatan]), 1);
                 return dailySummary.map((day, idx) => {
-                  const heightPct = (day.pendapatan / maxPendapatan) * 70; // max 70px
-                  const heightPx = Math.max(heightPct, 4); // minimal 4px agar terlihat
                   return (
                     <div
                       key={idx}
-                      title={`${day.date}\nPendapatan: ${fmt(day.pendapatan)}\nTransaksi: ${day.count}\nBerat Bersih: ${fmtKg(day.netto)}`}
+                      title={`${day.date}\nPembelian: ${fmt(day.pembelian)}\nPendapatan: ${fmt(day.pendapatan)}\nTransaksi: ${day.count}\nBerat Bersih: ${fmtKg(day.netto)}`}
                       style={{
                         flex: "1 1 0",
-                        minWidth: "32px",
-                        maxWidth: "80px",
+                        minWidth: "56px",
+                        maxWidth: "110px",
                         display: "flex",
                         flexDirection: "column",
                         alignItems: "center",
@@ -375,27 +389,15 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
                         cursor: "default",
                       }}
                     >
-                      {/* Nilai di atas batang */}
-                      <span style={{ fontSize: "0.65rem", color: "#475569", fontWeight: 600, textAlign: "center", lineHeight: 1.2 }}>
-                        {day.pendapatan >= 1_000_000
-                          ? `${formatNumber(Math.round(day.pendapatan / 100_000) / 10)}jt`
-                          : day.pendapatan >= 1_000
-                          ? `${formatNumber(Math.round(day.pendapatan / 1_000))}rb`
-                          : fmt(day.pendapatan)}
-                      </span>
-                      {/* Batang */}
-                      <div
-                        style={{
-                          width: "100%",
-                          height: `${heightPx}px`,
-                          background: "linear-gradient(180deg, #34d399, #16a34a)",
-                          borderRadius: "6px 6px 0 0",
-                          transition: "opacity 0.15s",
-                          boxShadow: "0 2px 6px rgba(22,163,74,0.25)",
-                        }}
-                        onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.75")}
-                        onMouseLeave={(e) => (e.currentTarget.style.opacity = "1")}
-                      />
+                      <div style={{ display: "flex", alignItems: "flex-end", gap: "2px", width: "100%" }}>
+                        {[[day.pembelian, RED], [day.pendapatan, GREEN]].map(([value, color]) => (
+                          <div key={color} style={{ flex: 1, textAlign: "center" }}>
+                            <span style={{ fontSize: "0.65rem", color: "#475569", fontWeight: 600 }}>{value > 0 ? shortRupiah(value) : ""}</span>
+                            {/* Tinggi paling banyak 70px, minimal 2px agar terlihat */}
+                            <div style={{ height: `${Math.max((value / highest) * 70, 2)}px`, background: color, borderRadius: "3px 3px 0 0" }} />
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   );
                 });
@@ -404,7 +406,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
             {/* Label tanggal di bawah */}
             <div style={{ display: "flex", gap: "8px", marginTop: "6px" }}>
               {dailySummary.map((day, idx) => (
-                <div key={idx} style={{ flex: "1 1 0", minWidth: "32px", maxWidth: "80px", textAlign: "center" }}>
+                <div key={idx} style={{ flex: "1 1 0", minWidth: "56px", maxWidth: "110px", textAlign: "center" }}>
                   <span style={{ fontSize: "0.6rem", color: "#94a3b8", display: "block", lineHeight: 1.2 }}>
                     {/* tampilkan hanya dd/mm agar tidak terlalu panjang */}
                     {day.date.split("/").slice(0, 2).join("/")}
@@ -419,7 +421,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
       {/* Tabel Harian */}
       <section className="history-dashboard__table-container">
         <h3 style={{ padding: "1rem 1.5rem 0.5rem", margin: 0, fontSize: "1rem", fontWeight: 700, color: "#1e293b" }}>
-          Rincian Pendapatan Per Hari
+          Rincian Per Hari
         </h3>
         {loading ? (
           <p style={{ padding: "2rem", textAlign: "center", color: "#64748b" }}>Memuat data...</p>
@@ -430,14 +432,15 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
                 <th>Tanggal</th>
                 <th>Jumlah Transaksi</th>
                 <th>Total Berat Bersih</th>
-                <th>Total Pendapatan</th>
-                <th>Rata-rata / Transaksi</th>
+                <th>Pembelian</th>
+                <th>Pendapatan</th>
+                <th>Selisih</th>
               </tr>
             </thead>
             <tbody>
               {dailySummary.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="text-center text-muted">
+                  <td colSpan={6} className="text-center text-muted">
                     Tidak ada data transaksi selesai pada periode ini.
                   </td>
                 </tr>
@@ -448,12 +451,9 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
                       <td className="font-semibold">{day.date}</td>
                       <td>{day.count} transaksi</td>
                       <td>{fmtKg(day.netto)}</td>
-                      <td className="font-semibold" style={{ color: "#16a34a" }}>
-                        {fmt(day.pendapatan)}
-                      </td>
-                      <td style={{ color: "#64748b" }}>
-                        {day.count > 0 ? fmt(day.pendapatan / day.count) : "-"}
-                      </td>
+                      <td className="font-semibold" style={{ color: RED }}>{fmt(day.pembelian)}</td>
+                      <td className="font-semibold" style={{ color: GREEN }}>{fmt(day.pendapatan)}</td>
+                      <td>{fmt(day.pendapatan - day.pembelian)}</td>
                     </tr>
                   ))}
                   {/* Baris Total */}
@@ -461,10 +461,9 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
                     <td>TOTAL PERIODE</td>
                     <td>{grandTotal.count} transaksi</td>
                     <td>{fmtKg(grandTotal.netto)}</td>
-                    <td style={{ color: "#16a34a", fontSize: "1.05rem" }}>{fmt(grandTotal.pendapatan)}</td>
-                    <td style={{ color: "#64748b" }}>
-                      {grandTotal.count > 0 ? fmt(grandTotal.pendapatan / grandTotal.count) : "-"}
-                    </td>
+                    <td style={{ color: RED }}>{fmt(grandTotal.pembelian)}</td>
+                    <td style={{ color: GREEN }}>{fmt(grandTotal.pendapatan)}</td>
+                    <td>{fmt(grandTotal.pendapatan - grandTotal.pembelian)}</td>
                   </tr>
                 </>
               )}
@@ -476,7 +475,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
       {/* Tabel Breakdown per Customer/Supplier */}
       <section className="history-dashboard__table-container" style={{ marginTop: "1.5rem" }}>
         <h3 style={{ padding: "1rem 1.5rem 0.5rem", margin: 0, fontSize: "1rem", fontWeight: 700, color: "#1e293b" }}>
-          Pendapatan per Customer / Supplier
+          Uang Timbangan per Customer / Supplier
         </h3>
         {loading ? (
           <p style={{ padding: "2rem", textAlign: "center", color: "#64748b" }}>Memuat data...</p>
@@ -488,21 +487,22 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
                 <th>Customer / Supplier</th>
                 <th>Jumlah Transaksi</th>
                 <th>Total Berat Bersih</th>
-                <th>Total Pendapatan</th>
-                <th>Proporsi</th>
+                <th>Pembelian</th>
+                <th>Pendapatan</th>
+                <th>Proporsi Nilai</th>
               </tr>
             </thead>
             <tbody>
               {customerSummary.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="text-center text-muted">
+                  <td colSpan={7} className="text-center text-muted">
                     Tidak ada data pada periode ini.
                   </td>
                 </tr>
               ) : (
                 customerSummary.map((item, idx) => {
-                  const pct = grandTotal.pendapatan > 0
-                    ? Math.round((item.pendapatan / grandTotal.pendapatan) * 1000) / 10
+                  const pct = weighTotal(grandTotal) > 0
+                    ? Math.round((weighTotal(item) / weighTotal(grandTotal)) * 1000) / 10
                     : 0;
                   return (
                     <tr key={idx}>
@@ -510,11 +510,12 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
                       <td className="font-semibold">{item.customer}</td>
                       <td>{item.count} transaksi</td>
                       <td>{fmtKg(item.netto)}</td>
-                      <td className="font-semibold" style={{ color: "#16a34a" }}>{fmt(item.pendapatan)}</td>
+                      <td style={{ color: RED }}>{fmt(item.pembelian)}</td>
+                      <td style={{ color: GREEN }}>{fmt(item.pendapatan)}</td>
                       <td>
                         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                           <div style={{ flex: 1, height: "8px", background: "#e2e8f0", borderRadius: "999px", overflow: "hidden" }}>
-                            <div style={{ height: "100%", width: `${pct}%`, background: "#16a34a", borderRadius: "999px" }} />
+                            <div style={{ height: "100%", width: `${pct}%`, background: "#2563eb", borderRadius: "999px" }} />
                           </div>
                           <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#475569", minWidth: "40px" }}>{formatNumber(pct)}%</span>
                         </div>
@@ -531,7 +532,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
       {/* Tabel Breakdown per Jenis Muatan */}
       <section className="history-dashboard__table-container" style={{ marginTop: "1.5rem" }}>
         <h3 style={{ padding: "1rem 1.5rem 0.5rem", margin: 0, fontSize: "1rem", fontWeight: 700, color: "#1e293b" }}>
-          Pendapatan per Jenis Muatan
+          Uang Timbangan per Jenis Muatan
         </h3>
         {loading ? (
           <p style={{ padding: "2rem", textAlign: "center", color: "#64748b" }}>Memuat data...</p>
@@ -543,14 +544,15 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
                 <th>Jenis Muatan</th>
                 <th>Jumlah Transaksi</th>
                 <th>Total Berat Bersih</th>
-                <th>Total Pendapatan</th>
+                <th>Pembelian</th>
+                <th>Pendapatan</th>
                 <th>Proporsi Berat Bersih</th>
               </tr>
             </thead>
             <tbody>
               {muatanSummary.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="text-center text-muted">
+                  <td colSpan={7} className="text-center text-muted">
                     Tidak ada data pada periode ini.
                   </td>
                 </tr>
@@ -566,7 +568,8 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
                       <td className="font-semibold">{item.muatan}</td>
                       <td>{item.count} transaksi</td>
                       <td className="font-semibold">{fmtKg(item.netto)}</td>
-                      <td style={{ color: "#16a34a" }}>{fmt(item.pendapatan)}</td>
+                      <td style={{ color: RED }}>{fmt(item.pembelian)}</td>
+                      <td style={{ color: GREEN }}>{fmt(item.pendapatan)}</td>
                       <td>
                         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                           <div style={{ flex: 1, height: "8px", background: "#e2e8f0", borderRadius: "999px", overflow: "hidden" }}>

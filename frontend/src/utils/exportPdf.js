@@ -100,19 +100,21 @@ export async function exportCashflowToPdf({ dailySummary, customerSummary, muata
     doc.setFont("helvetica", "bold");
     doc.text(`Total Transaksi: ${grandTotal.count}`, 14, 36);
     doc.text(`Total Berat Bersih: ${Number(grandTotal.netto.toFixed(2)).toLocaleString("id-ID")} kg`, 80, 36);
-    doc.text(`Total Pendapatan: Rp ${Number(grandTotal.pendapatan.toFixed(0)).toLocaleString("id-ID")}`, 14, 42);
+    doc.text(`Pembelian (Barang Masuk): Rp ${Number(grandTotal.pembelian.toFixed(0)).toLocaleString("id-ID")}`, 14, 42);
+    doc.text(`Pendapatan (Barang Keluar): Rp ${Number(grandTotal.pendapatan.toFixed(0)).toLocaleString("id-ID")}`, 110, 42);
 
     autoTable(doc, {
-      head: [["Tanggal", "Transaksi", "Berat Bersih (kg)", "Pendapatan (Rp)", "Rata-rata (Rp)"]],
+      head: [["Tanggal", "Transaksi", "Berat Bersih (kg)", "Pembelian (Rp)", "Pendapatan (Rp)", "Selisih (Rp)"]],
       body: [
         ...dailySummary.map((d) => [
           d.date,
           d.count,
           Number(d.netto.toFixed(2)).toLocaleString("id-ID"),
+          Number(d.pembelian.toFixed(0)).toLocaleString("id-ID"),
           Number(d.pendapatan.toFixed(0)).toLocaleString("id-ID"),
-          d.count > 0 ? Number((d.pendapatan / d.count).toFixed(0)).toLocaleString("id-ID") : "-",
+          Number((d.pendapatan - d.pembelian).toFixed(0)).toLocaleString("id-ID"),
         ]),
-        ["TOTAL", grandTotal.count, Number(grandTotal.netto.toFixed(2)).toLocaleString("id-ID"), Number(grandTotal.pendapatan.toFixed(0)).toLocaleString("id-ID"), ""],
+        ["TOTAL", grandTotal.count, Number(grandTotal.netto.toFixed(2)).toLocaleString("id-ID"), Number(grandTotal.pembelian.toFixed(0)).toLocaleString("id-ID"), Number(grandTotal.pendapatan.toFixed(0)).toLocaleString("id-ID"), Number((grandTotal.pendapatan - grandTotal.pembelian).toFixed(0)).toLocaleString("id-ID")],
       ],
       startY: 48,
       styles: { fontSize: 8 },
@@ -125,13 +127,14 @@ export async function exportCashflowToPdf({ dailySummary, customerSummary, muata
     doc.addPage();
     doc.setFontSize(12);
     doc.setFont("helvetica", "bold");
-    doc.text("Pendapatan per Customer / Supplier", 14, 16);
+    doc.text("Uang Timbangan per Customer / Supplier", 14, 16);
 
     autoTable(doc, {
-      head: [["#", "Customer / Supplier", "Transaksi", "Berat Bersih (kg)", "Pendapatan (Rp)"]],
+      head: [["#", "Customer / Supplier", "Transaksi", "Berat Bersih (kg)", "Pembelian (Rp)", "Pendapatan (Rp)"]],
       body: customerSummary.map((c, i) => [
         i + 1, c.customer, c.count,
         Number(c.netto.toFixed(2)).toLocaleString("id-ID"),
+        Number(c.pembelian.toFixed(0)).toLocaleString("id-ID"),
         Number(c.pendapatan.toFixed(0)).toLocaleString("id-ID"),
       ]),
       startY: 22,
@@ -143,13 +146,14 @@ export async function exportCashflowToPdf({ dailySummary, customerSummary, muata
     const afterCustomer = doc.lastAutoTable.finalY + 10;
     doc.setFontSize(12);
     doc.setFont("helvetica", "bold");
-    doc.text("Pendapatan per Jenis Muatan", 14, afterCustomer);
+    doc.text("Uang Timbangan per Jenis Muatan", 14, afterCustomer);
 
     autoTable(doc, {
-      head: [["#", "Jenis Muatan", "Transaksi", "Berat Bersih (kg)", "Pendapatan (Rp)"]],
+      head: [["#", "Jenis Muatan", "Transaksi", "Berat Bersih (kg)", "Pembelian (Rp)", "Pendapatan (Rp)"]],
       body: muatanSummary.map((m, i) => [
         i + 1, m.muatan, m.count,
         Number(m.netto.toFixed(2)).toLocaleString("id-ID"),
+        Number(m.pembelian.toFixed(0)).toLocaleString("id-ID"),
         Number(m.pendapatan.toFixed(0)).toLocaleString("id-ID"),
       ]),
       startY: afterCustomer + 6,
@@ -175,9 +179,9 @@ export async function exportCashflowToPdf({ dailySummary, customerSummary, muata
     });
     autoTable(doc, {
       startY: doc.lastAutoTable.finalY + 10,
-      head: [["Gudang", "Timbang", "Kas Masuk", "Keluar", "Trf Masuk", "Trf Keluar", "Saldo"]],
+      head: [["Gudang", "Pembelian", "Pendapatan", "Kas Masuk", "Keluar", "Trf Masuk", "Trf Keluar", "Saldo"]],
       body: warehouseSummary.map((w) => [
-        w.name, rupiah(w.pendapatan), rupiah(w.masuk), rupiah(w.keluar),
+        w.name, rupiah(w.pembelian), rupiah(w.pendapatan), rupiah(w.masuk), rupiah(w.keluar),
         rupiah(w.transferMasuk), rupiah(w.transferKeluar), rupiah(w.saldo),
       ]),
       styles: { fontSize: 7 },
@@ -206,18 +210,18 @@ export async function exportWarehouseToPdf({ rows, cargoRows, stockRows = [], sh
 
     autoTable(doc, {
       startY: 25,
-      head: [["Gudang", "Timbangan", "Selesai", "Berat Bersih", "Pendapatan",
+      head: [["Gudang", "Timbangan", "Selesai", "Berat Bersih", "Pembelian", "Pendapatan",
         ...cash(["Kas Masuk", "Keluar", "Trf Masuk", "Trf Keluar", "Saldo"])]],
       body: rows.map((r) => [
-        r.name, r.timbangan, r.selesai, kg(r.netto), rupiah(r.pendapatan),
+        r.name, r.timbangan, r.selesai, kg(r.netto), rupiah(r.pembelian), rupiah(r.pendapatan),
         ...cash([r.masuk, r.keluar, r.transferMasuk, r.transferKeluar, r.saldo].map(rupiah)),
       ]),
       styles: { fontSize: 8 },
     });
     autoTable(doc, {
       startY: doc.lastAutoTable.finalY + 8,
-      head: [["Gudang", "Jenis Muatan", "Transaksi Selesai", "Berat Bersih", "Pendapatan"]],
-      body: cargoRows.map((r) => [r.gudang, r.muatan, r.count, kg(r.netto), rupiah(r.pendapatan)]),
+      head: [["Gudang", "Jenis Muatan", "Transaksi Selesai", "Berat Bersih", "Pembelian", "Pendapatan"]],
+      body: cargoRows.map((r) => [r.gudang, r.muatan, r.count, kg(r.netto), rupiah(r.pembelian), rupiah(r.pendapatan)]),
       styles: { fontSize: 8 },
     });
 

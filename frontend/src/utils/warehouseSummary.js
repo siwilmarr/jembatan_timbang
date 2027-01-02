@@ -1,6 +1,15 @@
+import { isDuplicateRow, weighMoney } from "./stock";
+
+/** Tambahkan uang timbangan ke baris rekap yang punya pembelian dan pendapatan. */
+export function addWeighMoney(row, tx) {
+  const money = weighMoney(tx);
+  row.pembelian += money.pembelian;
+  row.pendapatan += money.pendapatan;
+}
+
 /**
  * Rekap per gudang dari transaksi timbang dan catatan kas.
- * saldo = pendapatan timbang + kas masuk + transfer masuk - pengeluaran - transfer keluar
+ * saldo = pendapatan + kas masuk + transfer masuk - pembelian - pengeluaran - transfer keluar
  */
 export function summarizeByWarehouse({ transactions, cashEntries, warehouses, selectedWarehouse }) {
   const map = new Map();
@@ -11,7 +20,7 @@ export function summarizeByWarehouse({ transactions, cashEntries, warehouses, se
       map.set(key, {
         id: key,
         name: known?.name || name || "Tanpa Gudang",
-        timbangan: 0, selesai: 0, netto: 0, pendapatan: 0,
+        timbangan: 0, selesai: 0, netto: 0, pembelian: 0, pendapatan: 0,
         masuk: 0, keluar: 0, transferMasuk: 0, transferKeluar: 0,
       });
     }
@@ -20,14 +29,12 @@ export function summarizeByWarehouse({ transactions, cashEntries, warehouses, se
 
   for (const tx of transactions) {
     const row = rowFor(tx.warehouse_id ?? tx.warehouse, tx.warehouse_name);
-    // Data lama menyimpan gross & tare sebagai dua baris berpasangan dengan
-    // netto/total yang sama; hitung sekali saja.
-    if (tx.jenis_timbang === "tare" && tx.pasangan) continue;
+    if (isDuplicateRow(tx)) continue;
     row.timbangan += 1;
     if (tx.berat_bersih_kg != null) {
       row.selesai += 1;
       row.netto += parseFloat(tx.berat_bersih_kg || 0);
-      row.pendapatan += parseFloat(tx.total_harga || 0);
+      addWeighMoney(row, tx);
     }
   }
 
@@ -46,7 +53,7 @@ export function summarizeByWarehouse({ transactions, cashEntries, warehouses, se
     .filter((row) => !selectedWarehouse || row.id === String(selectedWarehouse))
     .map((row) => ({
       ...row,
-      saldo: row.pendapatan + row.masuk + row.transferMasuk - row.keluar - row.transferKeluar,
+      saldo: row.pendapatan + row.masuk + row.transferMasuk - row.pembelian - row.keluar - row.transferKeluar,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -55,15 +62,15 @@ export function summarizeByWarehouse({ transactions, cashEntries, warehouses, se
 export function summarizeByCargo(transactions) {
   const map = new Map();
   for (const tx of transactions) {
-    if (tx.berat_bersih_kg == null || (tx.jenis_timbang === "tare" && tx.pasangan)) continue;
+    if (tx.berat_bersih_kg == null || isDuplicateRow(tx)) continue;
     const gudang = tx.warehouse_name || "Tanpa Gudang";
     const muatan = tx.jenis_muatan?.trim() || "Tanpa Muatan";
     const key = `${gudang}\u0000${muatan}`;
-    if (!map.has(key)) map.set(key, { gudang, muatan, count: 0, netto: 0, pendapatan: 0 });
+    if (!map.has(key)) map.set(key, { gudang, muatan, count: 0, netto: 0, pembelian: 0, pendapatan: 0 });
     const row = map.get(key);
     row.count += 1;
     row.netto += parseFloat(tx.berat_bersih_kg || 0);
-    row.pendapatan += parseFloat(tx.total_harga || 0);
+    addWeighMoney(row, tx);
   }
   return [...map.values()].sort((a, b) => a.gudang.localeCompare(b.gudang) || b.netto - a.netto);
 }

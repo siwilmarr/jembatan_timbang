@@ -19,6 +19,18 @@ export function stockKg(tx, direction) {
   return Number(tx.berat_bersih_kg);
 }
 
+/**
+ * Arah uang timbangan: barang keluar = pendapatan, selain itu = pembelian (uang keluar).
+ * Data format lama tidak menyimpan arah barang, jadi ikut pembelian.
+ */
+export function weighMoney(tx) {
+  const amount = parseFloat(tx?.total_harga || 0);
+  return stockDirection(tx) === "out" ? { pembelian: 0, pendapatan: amount } : { pembelian: amount, pendapatan: 0 };
+}
+
+/** Data lama menyimpan gross & tare sebagai dua baris dengan total sama; baris tare dilewati. */
+export const isDuplicateRow = (tx) => tx.jenis_timbang === "tare" && Boolean(tx.pasangan);
+
 /** Nama kedua timbangan: yang lebih berat "Isi", yang lebih ringan "Kosong". */
 export function weighLabels(first, second) {
   if (second == null) return ["Timbang 1", "Timbang 2"];

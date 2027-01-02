@@ -73,38 +73,39 @@ export function exportCashflowToExcel({ dailySummary, customerSummary, muatanSum
 
   // Sheet 1: Ringkasan Harian
   const harian = [
-    ["Cashflow Pendapatan", `Periode: ${startDate} s/d ${endDate}`],
+    ["Cashflow Timbangan", `Periode: ${startDate} s/d ${endDate}`],
     [],
-    ["Tanggal", "Jumlah Transaksi", "Total Berat Bersih (kg)", "Total Pendapatan (Rp)", "Rata-rata / Transaksi (Rp)"],
+    ["Tanggal", "Jumlah Transaksi", "Total Berat Bersih (kg)", "Pembelian (Rp)", "Pendapatan (Rp)", "Selisih (Rp)"],
     ...dailySummary.map((d) => [
       d.date,
       d.count,
       Number(d.netto.toFixed(2)),
-      Number(d.pendapatan.toFixed(0)),
-      d.count > 0 ? Number((d.pendapatan / d.count).toFixed(0)) : 0,
+      Math.round(d.pembelian),
+      Math.round(d.pendapatan),
+      Math.round(d.pendapatan - d.pembelian),
     ]),
     [],
-    ["TOTAL", grandTotal.count, Number(grandTotal.netto.toFixed(2)), Number(grandTotal.pendapatan.toFixed(0)), ""],
+    ["TOTAL", grandTotal.count, Number(grandTotal.netto.toFixed(2)), Math.round(grandTotal.pembelian), Math.round(grandTotal.pendapatan), Math.round(grandTotal.pendapatan - grandTotal.pembelian)],
   ];
   const wsHarian = XLSX.utils.aoa_to_sheet(harian);
   XLSX.utils.book_append_sheet(workbook, wsHarian, "Harian");
 
   // Sheet 2: Per Customer
   const customer = [
-    ["Pendapatan per Customer / Supplier"],
+    ["Uang Timbangan per Customer / Supplier"],
     [],
-    ["#", "Customer / Supplier", "Jumlah Transaksi", "Total Berat Bersih (kg)", "Total Pendapatan (Rp)"],
-    ...customerSummary.map((c, i) => [i + 1, c.customer, c.count, Number(c.netto.toFixed(2)), Number(c.pendapatan.toFixed(0))]),
+    ["#", "Customer / Supplier", "Jumlah Transaksi", "Total Berat Bersih (kg)", "Pembelian (Rp)", "Pendapatan (Rp)"],
+    ...customerSummary.map((c, i) => [i + 1, c.customer, c.count, Number(c.netto.toFixed(2)), Math.round(c.pembelian), Math.round(c.pendapatan)]),
   ];
   const wsCustomer = XLSX.utils.aoa_to_sheet(customer);
   XLSX.utils.book_append_sheet(workbook, wsCustomer, "Per Customer");
 
   // Sheet 3: Per Muatan
   const muatan = [
-    ["Pendapatan per Jenis Muatan"],
+    ["Uang Timbangan per Jenis Muatan"],
     [],
-    ["#", "Jenis Muatan", "Jumlah Transaksi", "Total Berat Bersih (kg)", "Total Pendapatan (Rp)"],
-    ...muatanSummary.map((m, i) => [i + 1, m.muatan, m.count, Number(m.netto.toFixed(2)), Number(m.pendapatan.toFixed(0))]),
+    ["#", "Jenis Muatan", "Jumlah Transaksi", "Total Berat Bersih (kg)", "Pembelian (Rp)", "Pendapatan (Rp)"],
+    ...muatanSummary.map((m, i) => [i + 1, m.muatan, m.count, Number(m.netto.toFixed(2)), Math.round(m.pembelian), Math.round(m.pendapatan)]),
   ];
   const wsMuatan = XLSX.utils.aoa_to_sheet(muatan);
   XLSX.utils.book_append_sheet(workbook, wsMuatan, "Per Muatan");
@@ -131,9 +132,9 @@ export function exportCashflowToExcel({ dailySummary, customerSummary, muatanSum
   const saldo = [
     ["Saldo per Gudang", `Periode: ${startDate} s/d ${endDate}`],
     [],
-    ["Gudang", "Pendapatan Timbang", "Kas Masuk", "Pengeluaran", "Transfer Masuk", "Transfer Keluar", "Saldo Periode"],
+    ["Gudang", "Pembelian", "Pendapatan", "Kas Masuk Lain", "Pengeluaran Lain", "Transfer Masuk", "Transfer Keluar", "Saldo Periode"],
     ...warehouseSummary.map((w) => [
-      sanitizeCell(w.name), w.pendapatan, w.masuk, w.keluar, w.transferMasuk, w.transferKeluar, w.saldo,
+      sanitizeCell(w.name), w.pembelian, w.pendapatan, w.masuk, w.keluar, w.transferMasuk, w.transferKeluar, w.saldo,
     ]),
   ];
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(saldo), "Saldo Gudang");
@@ -147,18 +148,18 @@ export function exportWarehouseToExcel({ rows, cargoRows, stockRows = [], showCa
   const rekap = [
     ["Laporan per Gudang", `Periode: ${startDate} s/d ${endDate}`],
     [],
-    ["Gudang", "Timbangan", "Selesai", "Berat Bersih (kg)", "Pendapatan (Rp)",
-      ...cash(["Kas Masuk", "Pengeluaran", "Transfer Masuk", "Transfer Keluar", "Saldo Periode"])],
+    ["Gudang", "Timbangan", "Selesai", "Berat Bersih (kg)", "Pembelian (Rp)", "Pendapatan (Rp)",
+      ...cash(["Kas Masuk Lain", "Pengeluaran Lain", "Transfer Masuk", "Transfer Keluar", "Saldo Periode"])],
     ...rows.map((r) => [
-      sanitizeCell(r.name), r.timbangan, r.selesai, r.netto, r.pendapatan,
+      sanitizeCell(r.name), r.timbangan, r.selesai, r.netto, r.pembelian, r.pendapatan,
       ...cash([r.masuk, r.keluar, r.transferMasuk, r.transferKeluar, r.saldo]),
     ]),
   ];
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rekap), "Rekap Gudang");
 
   const muatan = [
-    ["Gudang", "Jenis Muatan", "Transaksi Selesai", "Berat Bersih (kg)", "Pendapatan (Rp)"],
-    ...cargoRows.map((r) => [sanitizeCell(r.gudang), sanitizeCell(r.muatan), r.count, r.netto, r.pendapatan]),
+    ["Gudang", "Jenis Muatan", "Transaksi Selesai", "Berat Bersih (kg)", "Pembelian (Rp)", "Pendapatan (Rp)"],
+    ...cargoRows.map((r) => [sanitizeCell(r.gudang), sanitizeCell(r.muatan), r.count, r.netto, r.pembelian, r.pendapatan]),
   ];
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(muatan), "Muatan per Gudang");
 

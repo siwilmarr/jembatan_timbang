@@ -6,7 +6,8 @@
     },
     "backend": {
       "root": "backend",
-      "entrypoint": "core.wsgi:application"
+      "entrypoint": "core.wsgi:application",
+      "buildCommand": "python vercel_build.py"
     }
   },
   "rewrites": [

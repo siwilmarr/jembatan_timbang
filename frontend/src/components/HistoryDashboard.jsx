@@ -216,6 +216,7 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
                 site_profile_npwp: serverTx.site_profile_npwp || "",
                 tarif: Number(serverTx.tarif) || 0,
                 arah: serverTx.arah || "",
+                manual_reason: serverTx.manual_reason || "",
                 tare_from_master: serverTx.tare_from_master || false,
                 second_weigh_at: serverTx.second_weigh_at || null,
                 sync_status: "synced",
@@ -256,6 +257,7 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
                 site_profile_npwp: serverTx.site_profile_npwp || "",
                 tarif: Number(serverTx.tarif) || 0,
                 arah: serverTx.arah || "",
+                manual_reason: serverTx.manual_reason || "",
                 tare_from_master: serverTx.tare_from_master || false,
                 second_weigh_at: serverTx.second_weigh_at || null,
                 sync_status: "synced",
@@ -853,6 +855,7 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
                             ? tx.berat_tara_kg != null ? "Selesai" : "Timbang 1"
                             : "Timbang 2"}
                         </span>
+                        {tx.manual_reason && <span className="badge badge--warning" style={{ marginLeft: "0.3rem" }} title={tx.manual_reason}>Manual</span>}
                       </td>
                       <td className="font-semibold" style={{ whiteSpace: "nowrap" }}>
                         {tx.berat_tara_kg != null ? (

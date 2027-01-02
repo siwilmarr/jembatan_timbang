@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { API_BASE_URL } from "../config/env";
 import TareMasterPanel from "./TareMasterPanel";
 import { cargoNameIn, currentPrice, localToday } from "../utils/priceList";
-import { ROLE_CASH_MANAGE, ROLE_CASH_VIEW, ROLE_VIEWER } from "../utils/access";
+import { ROLE_CASH_MANAGE, ROLE_CASH_VIEW, ROLE_MANUAL, ROLE_VIEWER } from "../utils/access";
 
 // Peran menentukan halaman yang dipakai; akses tambahan bisa digabung dengan Operator atau Pemantau.
 const MAIN_ROLES = [
@@ -16,6 +16,7 @@ const MAIN_ROLES = [
 const EXTRA_ROLES = [
   [ROLE_CASH_VIEW, "Lihat cashflow"],
   [ROLE_CASH_MANAGE, "Kelola cashflow (tambah, ubah, hapus)"],
+  [ROLE_MANUAL, "Timbang manual (ketik berat saat listrik mati)"],
 ];
 const emptyPrice = () => ({ id: null, warehouse: "", cargo_name: "", price_per_kg: "", effective_date: localToday(), note: "" });
 
@@ -920,7 +921,7 @@ export default function AdminPanel({ userRole = [] }) {
             {(mainRole === "Operator" || mainRole === ROLE_VIEWER) && (
               <fieldset className="admin-access">
                 <legend>Akses Tambahan</legend>
-                {EXTRA_ROLES.filter(([role]) => mainRole === "Operator" || role !== ROLE_CASH_MANAGE).map(([role, label]) => {
+                {EXTRA_ROLES.filter(([role]) => mainRole === "Operator" || role === ROLE_CASH_VIEW).map(([role, label]) => {
                   const extras = extraRolesOf(userForm.roles_write);
                   return (
                     <label key={role}>

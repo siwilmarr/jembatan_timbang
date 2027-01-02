@@ -83,6 +83,7 @@ export default function PrintReceipt({ transaction, siteProfile }) {
 
   const keterangan = [
     tujuan,
+    transaction.manual_reason ? `Timbang manual (${transaction.manual_reason})` : "",
     tare_from_master ? "Timbang 1 kali, tara dari data master" : "",
     print.showTarif && Number(tarif) > 0 ? `Tarif timbang Rp ${Number(tarif).toLocaleString("id-ID")}` : "",
   ].filter(Boolean).join(". ");

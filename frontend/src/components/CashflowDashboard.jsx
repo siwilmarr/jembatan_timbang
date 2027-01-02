@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { db } from "../db/db";
 import { fetchAllRows } from "../services/api";
 import CashEntries, { localDate } from "./CashEntries";
+import CashLedger from "./CashLedger";
+import { buildCashLedger } from "../utils/cashLedger";
 import { isDuplicateRow } from "../utils/stock";
 import { addWeighMoney, summarizeByWarehouse } from "../utils/warehouseSummary";
 import { API_BASE_URL } from "../config/env";
@@ -193,6 +195,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
   };
 
   const warehouseSummary = summarizeByWarehouse({ transactions, cashEntries, warehouses, selectedWarehouse });
+  const ledger = buildCashLedger({ transactions, cashEntries, warehouses, selectedWarehouse });
 
   const totalOf = (field) => warehouseSummary.reduce((sum, row) => sum + row[field], 0);
   const cashIn = totalOf("masuk");
@@ -245,7 +248,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
           type="button"
           className="btn-export"
           style={{ alignSelf: "flex-end", height: "36px", background: "linear-gradient(135deg,#16a34a,#15803d)", color: "#fff", border: "none" }}
-          onClick={() => exportCashflowToExcel({ dailySummary, customerSummary, muatanSummary, grandTotal, cashEntries, warehouseSummary, startDate, endDate })}
+          onClick={() => exportCashflowToExcel({ dailySummary, customerSummary, muatanSummary, grandTotal, cashEntries, warehouseSummary, ledger, cashUnavailable, startDate, endDate })}
         >
           Ekspor Excel
         </button>
@@ -253,7 +256,7 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
           type="button"
           className="btn-export"
           style={{ alignSelf: "flex-end", height: "36px", background: "linear-gradient(135deg,#dc2626,#b91c1c)", color: "#fff", border: "none" }}
-          onClick={() => exportCashflowToPdf({ dailySummary, customerSummary, muatanSummary, grandTotal, cashEntries, warehouseSummary, startDate, endDate })}
+          onClick={() => exportCashflowToPdf({ dailySummary, customerSummary, muatanSummary, grandTotal, cashEntries, warehouseSummary, ledger, cashUnavailable, startDate, endDate })}
         >
           Ekspor PDF
         </button>
@@ -346,6 +349,8 @@ export default function CashflowDashboard({ userRole, userWarehouse }) {
           </table>
         </section>
       )}
+
+      <CashLedger rows={ledger} loading={loading} cashUnavailable={cashUnavailable} />
 
       <CashEntries
         entries={cashEntries}

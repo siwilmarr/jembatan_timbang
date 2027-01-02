@@ -44,6 +44,18 @@ class OperatorOverwriteTests(APITestCase):
         self.assertEqual(self.sync(self.second)["synced_count"], 1)
         self.assertEqual(self.row().berat_bersih_kg, 12000)
 
+    def test_manual_weigh_needs_access_and_keeps_its_mark(self):
+        manual = {**self.first, "manual_reason": "Listrik mati"}
+        self.assertEqual(self.sync(manual)["failed_count"], 1)
+        group = Group.objects.get_or_create(name="Timbang Manual")[0]
+        self.operator.groups.add(group)
+        self.assertEqual(self.sync(manual)["synced_count"], 1)
+        self.operator.groups.remove(group)
+        self.assertEqual(self.sync({**self.second, "manual_reason": "Lain"})["failed_count"], 1)
+        self.assertEqual(self.sync(self.second)["synced_count"], 1)
+        self.assertEqual(self.row().manual_reason, "Listrik mati")
+        self.assertEqual(self.row().berat_bersih_kg, 12000)
+
     def test_operator_cannot_change_first_weight(self):
         self.sync(self.first)
         self.assertEqual(self.sync({**self.first, "berat_kg": "1.00"})["failed_count"], 1)

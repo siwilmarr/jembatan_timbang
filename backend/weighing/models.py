@@ -268,6 +268,9 @@ class WeighingTransaction(models.Model):
     # Dipilih operator. Kosong (data lama) = ditebak dari urutan berat.
     arah = models.CharField(max_length=3, choices=ARAH, blank=True, default="")
 
+    # Terisi = ada berat yang diketik manual (mis. listrik mati), bukan dari indikator.
+    manual_reason = models.CharField(max_length=255, blank=True, default="")
+
     # Timbang satu kali: berat kosong diambil dari TareMaster.
     tare_from_master = models.BooleanField(default=False)
     # Waktu penimbangan selesai (timbang kedua atau timbang satu kali).

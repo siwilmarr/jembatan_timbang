@@ -6,11 +6,11 @@ import { saveTransactionLocally, db } from "../db/db";
 import { API_BASE_URL } from "../config/env";
 import { inScope } from "../utils/access";
 import { formatKg, formatRupiah } from "../utils/format";
+import ManualWeighPanel, { emptyManual } from "./ManualWeighPanel";
 import { priceFor } from "../utils/priceList";
 import { STOCK_LABELS, guessDirection } from "../utils/stock";
 
-function getLocalISOString() {
-  const date = new Date();
+function getLocalISOString(date = new Date()) {
   const tzOffset = -date.getTimezoneOffset();
   const diff = tzOffset >= 0 ? '+' : '-';
   const pad = (num) => String(num).padStart(2, '0');
@@ -64,7 +64,7 @@ function parseNumberFromDots(val) {
   return isNaN(num) ? 0 : num;
 }
 
-export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, userWarehouse, warehouseScope = "", selectedPendingTransaction, scalePanel, scalePanelFirst }) {
+export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, userWarehouse, warehouseScope = "", selectedPendingTransaction, allowManual = false, scalePanel, scalePanelFirst }) {
   // Gudang tujuan awal = gudang milik pengguna (tetap bisa diganti).
   const defaultTujuan = userWarehouse?.name || "";
   const [form, setForm] = useState({
@@ -342,14 +342,21 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
   const single = masterTare ? singleMode : "";
   useEffect(() => setSingleMode(""), [plate]);
 
+  // null = berat dari indikator; selain itu berat dan jam diketik dari catatan kertas.
+  const [manual, setManual] = useState(null);
+  const manualSecond = manual ? parseNumberFromDots(manual.second) || null : null;
+  const measured = !manual ? lockedWeight : activeCycle ? manualSecond : parseNumberFromDots(manual.first) || null;
+
   // Berat pertama dan kedua kalau transaksi ini selesai sekarang; null selama baru Timbang 1.
   const finishing = (() => {
-    if (lockedWeight === null) return null;
-    if (activeCycle) return { first: Number(activeCycle.berat_kg), second: lockedWeight };
-    if (!single) return null;
+    if (measured === null) return null;
+    if (activeCycle) return { first: Number(activeCycle.berat_kg), second: measured };
+    if (!single) return manualSecond ? { first: measured, second: manualSecond } : null;
     const tare = Number(masterTare.tara_kg);
-    return single === "masuk" ? { first: lockedWeight, second: tare } : { first: tare, second: lockedWeight };
+    return single === "masuk" ? { first: measured, second: tare } : { first: tare, second: measured };
   })();
+  const manualFinish = manual && (single ? manual.firstAt : manual.secondAt);
+  const finishDate = manualFinish ? new Date(manualFinish) : new Date();
   // Timbang 1x sudah menyebut arahnya sendiri.
   const arah = single ? { masuk: "in", keluar: "out" }[single] : form.arah;
   const deduction = Math.max(Number(form.deduction_percent) || 0, Number(activeCycle?.deduction_percent) || 0);
@@ -363,13 +370,13 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
     const hour = date.getHours();
     return Number(hour >= 6 && hour < 16 ? unit.tarif_siang : unit.tarif_malam) || 0;
   };
-  const currentTariff = finishing ? tariffFor(form.unit || masterTare?.unit, new Date()) : 0;
+  const currentTariff = finishing ? tariffFor(form.unit || masterTare?.unit, finishDate) : 0;
 
-  const canSave = lockedWeight !== null && form.nomor_polisi.trim() !== "" && !isSubmitting;
+  const canSave = measured !== null && form.nomor_polisi.trim() !== "" && !isSubmitting;
 
-  // Master harga yang berlaku hari ini di gudang tempat menimbang.
+  // Master harga gudang tempat menimbang, yang berlaku pada tanggal timbang.
   const getActivePriceForCargo = (cargoName) =>
-    priceFor(priceLists, cargoName, userWarehouse?.id || activeCycle?.warehouse_id);
+    priceFor(priceLists, cargoName, userWarehouse?.id || activeCycle?.warehouse_id, manual?.firstAt.slice(0, 10) || undefined);
 
   const handlePriceChange = (e) => {
     const formatted = formatNumberWithDots(e.target.value);
@@ -448,8 +455,31 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
       return;
     }
 
-    if (single && lockedWeight <= Number(masterTare.tara_kg)) {
-      showToast(`Berat terkunci harus lebih besar dari tara master (${formatKg(masterTare.tara_kg)}).`, "error");
+    if (manual) {
+      const start = activeCycle ? new Date(activeCycle.created_at_local) : new Date(manual.firstAt);
+      const end = finishing ? finishDate : start;
+      // Jam Timbang 1 dari timbangan punya detik, jam manual tidak.
+      const startMinute = Math.floor(start.getTime() / 60000) * 60000;
+      if (!manual.reason.trim()) {
+        showToast("Alasan timbang manual wajib diisi.", "warning");
+        return;
+      }
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+        showToast("Jam timbang wajib diisi.", "warning");
+        return;
+      }
+      if (start > new Date() || end > new Date()) {
+        showToast("Jam timbang tidak boleh lebih dari sekarang.", "warning");
+        return;
+      }
+      if (end.getTime() < startMinute) {
+        showToast("Jam Timbang 2 tidak boleh sebelum Timbang 1.", "warning");
+        return;
+      }
+    }
+
+    if (single && measured <= Number(masterTare.tara_kg)) {
+      showToast(`Berat harus lebih besar dari tara master (${formatKg(masterTare.tara_kg)}).`, "error");
       return;
     }
 
@@ -484,8 +514,9 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
         showToast("Unit Kendaraan wajib diisi untuk jenis timbangan ini.", "warning");
         return;
       }
-      if (Number(max_weight_kg) > 0 && lockedWeight > Number(max_weight_kg)) {
-        showToast(`Berat kendaraan (${formatKg(lockedWeight)}) melebihi batas maksimal kapasitas jenis timbangan ini (${formatKg(max_weight_kg)}).`, "error");
+      const heaviest = Math.max(measured, manualSecond || 0);
+      if (Number(max_weight_kg) > 0 && heaviest > Number(max_weight_kg)) {
+        showToast(`Berat kendaraan (${formatKg(heaviest)}) melebihi batas maksimal kapasitas jenis timbangan ini (${formatKg(max_weight_kg)}).`, "error");
         return;
       }
     }
@@ -502,7 +533,8 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
       const hargaKgNum = parseNumberFromDots(form.harga_per_kg);
       const nettoKg = finishing ? estimatedNetto : null;
       const calculatedTotal = finishing ? Math.round(nettoKg * hargaKgNum * 100) / 100 : 0;
-      const now = getLocalISOString();
+      const startedAt = getLocalISOString(manual ? new Date(manual.firstAt) : new Date());
+      const finishedAt = finishing ? getLocalISOString(finishDate) : null;
       const unit = form.unit || masterTare?.unit || "";
 
       const newTx = {
@@ -511,22 +543,23 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
         id: activeCycle?.id || uuidv4(),
         jenis_timbang: "gross",
         arah,
+        manual_reason: manual ? manual.reason.trim() : activeCycle?.manual_reason || "",
         harga_per_kg: hargaKgNum,
         total_harga: calculatedTotal,
         unit,
-        berat_kg: finishing ? finishing.first : lockedWeight,
+        berat_kg: finishing ? finishing.first : measured,
         berat_tara_kg: finishing ? finishing.second : null,
         berat_bersih_kg: nettoKg,
         gross_berat_kg: finishing ? finishing.first : null,
         tare_from_master: Boolean(single),
-        second_weigh_at: finishing ? now : null,
-        tarif: finishing ? tariffFor(unit, new Date()) : 0,
+        second_weigh_at: finishedAt,
+        tarif: finishing ? tariffFor(unit, finishDate) : 0,
         operator: operatorUsername || "device",
         warehouse: userWarehouse?.id || activeCycle?.warehouse || null,
         warehouse_id: userWarehouse?.id || activeCycle?.warehouse_id || null,
         warehouse_name: userWarehouse?.name || activeCycle?.warehouse_name || null,
-        created_at_local: activeCycle?.created_at_local || now,
-        tara_created_at_local: finishing ? now : null,
+        created_at_local: activeCycle?.created_at_local || startedAt,
+        tara_created_at_local: finishedAt,
       };
       await saveTransactionLocally(newTx);
 
@@ -537,6 +570,8 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
         site_profile_id: null, site_profile_name: "", site_profile_address: "",
         site_profile_phone: "", site_profile_npwp: "",
       });
+      // Mode dan alasannya tetap, supaya catatan kertas berikutnya bisa langsung diketik.
+      setManual((prev) => prev && { ...prev, first: "", second: "" });
       setSelectedWeighingType(null);
       setActiveCycle(null);
       onSaved?.(newTx);
@@ -548,6 +583,15 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
   };
 
   const wtConfig = selectedWeighingType;
+  const weighPanel = manual ? (
+    <ManualWeighPanel
+      value={manual}
+      onChange={setManual}
+      formatWeight={formatNumberWithDots}
+      hasFirst={Boolean(activeCycle)}
+      oneWeight={Boolean(single)}
+    />
+  ) : scalePanel;
 
   return (
     <>
@@ -598,7 +642,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
         )}
 
         {/* Grid 2 Kartu Bersebelahan */}
-        {scalePanelFirst && scalePanel}
+        {scalePanelFirst && weighPanel}
 
         <div className="weighing-form__grid-sections">
           {/* KARTU KIRI: Data Timbangan & Muatan */}
@@ -831,7 +875,7 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
           </div>
         </div>
 
-        {!scalePanelFirst && scalePanel}
+        {!scalePanelFirst && weighPanel}
 
         {/* Info Siklus Aktif */}
         {activeCycle && (
@@ -871,8 +915,14 @@ export default function WeighingForm({ lockedWeight, operatorUsername, onSaved, 
         {/* Footer Kompak */}
         <div className="weighing-form__footer">
           <span style={{ fontSize: "0.82rem", color: "#64748b" }}>
-            {lockedWeight === null ? "Kunci berat dulu untuk menyimpan." : ""}
+            {measured !== null ? "" : manual ? "Ketik berat dulu untuk menyimpan." : "Kunci berat dulu untuk menyimpan."}
           </span>
+
+          {allowManual && (
+            <button type="button" className="btn-secondary" onClick={() => setManual(manual ? null : emptyManual())}>
+              {manual ? "Kembali ke timbangan" : "Timbang Manual"}
+            </button>
+          )}
 
           <button type="submit" disabled={!canSave} style={{ fontWeight: 700 }}>
             {isSubmitting ? "Menyimpan..." : "Simpan Transaksi"}

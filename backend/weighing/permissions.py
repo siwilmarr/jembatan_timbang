@@ -4,7 +4,8 @@ from rest_framework import permissions
 ROLE_VIEWER = "Pemantau"
 ROLE_CASH_VIEW = "Lihat Cashflow"
 ROLE_CASH_MANAGE = "Kelola Cashflow"
-ROLES = ("Admin", "Operator", ROLE_VIEWER, ROLE_CASH_VIEW, ROLE_CASH_MANAGE)
+ROLE_MANUAL = "Timbang Manual"
+ROLES = ("Admin", "Operator", ROLE_VIEWER, ROLE_CASH_VIEW, ROLE_CASH_MANAGE, ROLE_MANUAL)
 
 
 def has_role(user, *names):

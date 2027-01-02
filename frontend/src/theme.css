@@ -121,3 +121,48 @@
 #root .weighing-form__hint { display: block; font-size: 0.76rem; opacity: 0.75; }
 #root .pending-second-weigh__item { display: flex; align-items: stretch; gap: 0.25rem; }
 #root .pending-second-weigh__item > button:first-child { flex: 1; }
+
+/* Timbang manual */
+#root .manual-weigh p { margin: 0.2rem 0 0.5rem; font-size: 0.8rem; color: #475569; }
+#root .manual-weigh__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr)); gap: 0.5rem; align-items: end; }
+#root .manual-weigh__row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 1.2fr); gap: 0.5rem; align-items: end; }
+#root .manual-weigh label { display: grid; gap: 0.2rem; font-size: 0.78rem; font-weight: 600; }
+#root .manual-weigh input { width: 100%; min-width: 0; }
+
+/* Riwayat uang masuk dan keluar di Cashflow */
+.cash-ledger .cash-entries__header select {
+  width: auto;
+  margin: 0.3rem 0.5rem 0.3rem 0;
+}
+
+.cash-ledger__note {
+  margin: 0;
+  padding: 0 0.6rem 0.4rem;
+  font-size: 0.78rem;
+  color: #475569;
+}
+
+.cash-ledger .cash-ledger__detail {
+  min-width: 14rem;
+  white-space: normal;
+}
+
+.cash-ledger .cash-ledger__in {
+  color: #15803d;
+  font-weight: 600;
+}
+
+.cash-ledger .cash-ledger__out {
+  color: #dc2626;
+  font-weight: 600;
+}
+
+.cash-ledger .cash-ledger__total td {
+  background: #f8fafc;
+  font-weight: 700;
+}
+
+.cash-ledger__more {
+  padding: 0.5rem;
+  text-align: center;
+}

@@ -18,7 +18,7 @@ from .models import (
 )
 
 
-from .permissions import ROLES, allowed_weighing_types, warehouse_scope
+from .permissions import ROLE_MANUAL, ROLES, allowed_weighing_types, has_role, warehouse_scope
 from django.db import transaction
 from django.utils.html import strip_tags
 from django.utils.dateparse import parse_datetime
@@ -173,6 +173,7 @@ class WeighingTransactionSerializer(serializers.ModelSerializer):
             "site_profile_phone",
             "site_profile_npwp",
             "arah",
+            "manual_reason",
             "tare_from_master",
             "second_weigh_at",
             "tarif",
@@ -198,6 +199,7 @@ class WeighingTransactionSerializer(serializers.ModelSerializer):
             "customer_supplier",
             "customer_address",
             "weighing_type",
+            "manual_reason",
         ]
         for field in string_fields:
             if field in attrs and isinstance(attrs[field], str):
@@ -243,6 +245,17 @@ class WeighingTransactionSerializer(serializers.ModelSerializer):
                     raise serializers.ValidationError(
                         "Transaksi ini sudah tersimpan dan tidak dapat diubah oleh operator. "
                         "Hubungi Admin."
+                    )
+
+                # Timbang 1 manual boleh diselesaikan operator lain lewat timbangan.
+                reason = attrs.get("manual_reason")
+                if (
+                    reason
+                    and reason != getattr(existing, "manual_reason", "")
+                    and not has_role(request.user, ROLE_MANUAL)
+                ):
+                    raise serializers.ValidationError(
+                        "Anda tidak punya akses timbang manual. Hubungi Admin."
                     )
 
                 allowed = allowed_weighing_types(request.user)
@@ -366,6 +379,9 @@ class WeighingTransactionSerializer(serializers.ModelSerializer):
                 if validated_data.get("berat_tara_kg") is None:
                     return existing
                 validated_data["created_at_local"] = existing.created_at_local
+                # Tanda manual dari Timbang 1 tidak boleh hilang.
+                if not validated_data.get("manual_reason"):
+                    validated_data["manual_reason"] = existing.manual_reason
 
         berat_tara = validated_data.get("berat_tara_kg")
         if berat_tara is not None:

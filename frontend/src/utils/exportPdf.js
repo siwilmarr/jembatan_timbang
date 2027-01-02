@@ -1,4 +1,6 @@
 import { stockKg, weighLabels } from "./stock";
+import { sumLedger } from "./cashLedger";
+import { formatNumber } from "./format";
 
 export async function exportTransactionsToPdf(transactions, filename = "riwayat-timbang") {
   try {
@@ -43,7 +45,7 @@ export async function exportTransactionsToPdf(transactions, filename = "riwayat-
       nama_driver: tx.nama_driver,
       unit: tx.unit || "-",
       cust_supl: tx.customer_supplier ? (tx.customer_address ? `${tx.customer_supplier} (${tx.customer_address})` : tx.customer_supplier) : "-",
-      jenis: tx.jenis_timbang !== "gross" ? "Timbang 2" : tx.berat_tara_kg != null ? "Selesai" : "Timbang 1",
+      jenis: (tx.jenis_timbang !== "gross" ? "Timbang 2" : tx.berat_tara_kg != null ? "Selesai" : "Timbang 1") + (tx.manual_reason ? " (manual)" : ""),
       berat: tx.berat_tara_kg != null
         ? [tx.berat_kg, tx.berat_tara_kg].map((value, i) => `${weighLabels(tx.berat_kg, tx.berat_tara_kg)[i]}: ${parseFloat(value).toLocaleString("id-ID")} kg`).join("\n")
         : `${parseFloat(tx.berat_kg).toLocaleString("id-ID")} kg`,
@@ -77,7 +79,7 @@ export async function exportTransactionsToPdf(transactions, filename = "riwayat-
   }
 }
 
-export async function exportCashflowToPdf({ dailySummary, customerSummary, muatanSummary, grandTotal, cashEntries = [], warehouseSummary = [], startDate, endDate }) {
+export async function exportCashflowToPdf({ dailySummary, customerSummary, muatanSummary, grandTotal, cashEntries = [], warehouseSummary = [], ledger = [], cashUnavailable = false, startDate, endDate }) {
   try {
     const { default: jsPDF } = await import("jspdf");
     const { default: autoTable } = await import("jspdf-autotable");
@@ -185,6 +187,35 @@ export async function exportCashflowToPdf({ dailySummary, customerSummary, muata
         rupiah(w.transferMasuk), rupiah(w.transferKeluar), rupiah(w.saldo),
       ]),
       styles: { fontSize: 7 },
+    });
+
+    // Riwayat uang masuk dan keluar
+    const total = sumLedger(ledger);
+    doc.addPage();
+    doc.setFontSize(12);
+    doc.setFont("helvetica", "bold");
+    doc.text("Riwayat Uang Masuk & Keluar", 14, 16);
+    doc.setFontSize(9);
+    doc.setFont("helvetica", "normal");
+    doc.text(cashUnavailable ? "Catatan kas belum termuat, saldo tidak dihitung." : "Saldo dihitung dari 0 pada awal periode.", 14, 21);
+    autoTable(doc, {
+      startY: 25,
+      head: [["Tanggal", "Sumber", "Keterangan", "Gudang", "Masuk (Rp)", "Keluar (Rp)", "Saldo (Rp)"]],
+      body: ledger.map((r) => [
+        `${r.tanggal.split("-").reverse().join("/")} ${r.jam}`.trim(),
+        r.sumber,
+        r.keterangan || "-",
+        r.gudang,
+        r.masuk ? formatNumber(r.masuk) : "-",
+        r.keluar ? formatNumber(r.keluar) : "-",
+        cashUnavailable ? "-" : formatNumber(r.saldo),
+      ]),
+      foot: [["TOTAL", "", "", "", formatNumber(total.masuk), formatNumber(total.keluar), cashUnavailable ? "-" : formatNumber(total.masuk - total.keluar)]],
+      showFoot: "lastPage",
+      styles: { fontSize: 7 },
+      didParseCell: ({ cell, column }) => {
+        if (column.index > 3) cell.styles.halign = "right";
+      },
     });
 
     doc.save(`cashflow-${new Date().toISOString().slice(0, 10)}.pdf`);

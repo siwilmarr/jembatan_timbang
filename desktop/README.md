@@ -19,6 +19,18 @@ Hasil: `desktop/dist/JembatanTimbang-Setup-<versi>.exe`.
    Jangan tekan "Keluar" saat offline.
 3. Klik "Hubungkan Timbangan". Port yang dipilih diingat.
 
+## Saat listrik mati
+
+- **Laptop atau PC dengan UPS, indikator masih menyala:** timbang seperti biasa. Data
+  tersimpan di komputer dan terkirim sendiri saat internet kembali.
+- **Indikator mati, komputer menyala:** baca berat dari alat cadangan atau catatan, lalu
+  pakai tombol "Timbang Manual".
+- **Semua mati:** catat di kertas (nopol, sopir, muatan, berat, jam), lalu ketik lewat
+  "Timbang Manual" setelah listrik hidup.
+
+Tombol itu muncul untuk Admin dan operator yang diberi akses "Timbang manual" di
+Kelola User. Operator perlu keluar lalu masuk lagi sekali setelah aksesnya diberikan.
+
 Alamat server ada di `%APPDATA%\Jembatan Timbang\pengaturan.json`
 (menu Aplikasi > Buka file pengaturan server), lalu mulai ulang aplikasi.
 

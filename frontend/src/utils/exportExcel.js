@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 import { stockKg } from "./stock";
+import { sumLedger } from "./cashLedger";
 
 // ADDED: kalau field teks bebas (nomor_polisi, nama_driver, jenis_muatan)
 // kebetulan diawali karakter =, +, -, atau @, Excel bisa menganggapnya
@@ -42,6 +43,7 @@ export function exportTransactionsToExcel(transactions, filename = "riwayat-timb
     "Harga / kg (Rp)": tx.harga_per_kg ? Number(tx.harga_per_kg) : "-",
     "Total Bayar (Rp)": tx.total_harga ? Number(tx.total_harga) : "-",
     "Cara Timbang": tx.tare_from_master ? "1 kali (tara master)" : "2 kali",
+    "Timbang Manual": sanitizeCell(tx.manual_reason || "-"),
     "Tarif Timbang (Rp)": Number(tx.tarif) || "-",
     "Waktu Lokal": new Date(tx.created_at_local).toLocaleString("id-ID"),
     "Status": tx.sync_status === "synced" ? "Tersinkron" : "Pending",
@@ -67,7 +69,7 @@ export function exportRecapToExcel({ label, rows, startDate, endDate }) {
   writeWorkbook(workbook, `rekap-timbang-${startDate}_${endDate}.xlsx`);
 }
 
-export function exportCashflowToExcel({ dailySummary, customerSummary, muatanSummary, grandTotal, cashEntries = [], warehouseSummary = [], startDate, endDate }) {
+export function exportCashflowToExcel({ dailySummary, customerSummary, muatanSummary, grandTotal, cashEntries = [], warehouseSummary = [], ledger = [], cashUnavailable = false, startDate, endDate }) {
   const workbook = XLSX.utils.book_new();
   const today = new Date().toISOString().slice(0, 10);
 
@@ -138,6 +140,21 @@ export function exportCashflowToExcel({ dailySummary, customerSummary, muatanSum
     ]),
   ];
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(saldo), "Saldo Gudang");
+
+  // Sheet 6: Riwayat uang masuk dan keluar
+  const total = sumLedger(ledger);
+  const riwayat = [
+    ["Riwayat Uang Masuk & Keluar", `Periode: ${startDate} s/d ${endDate}`],
+    [cashUnavailable ? "Catatan kas belum termuat, saldo tidak dihitung" : "Saldo dihitung dari 0 pada awal periode"],
+    ["Tanggal", "Jam", "Sumber", "Keterangan", "Gudang", "Uang Masuk (Rp)", "Uang Keluar (Rp)", "Saldo (Rp)"],
+    ...ledger.map((r) => [
+      r.tanggal, r.jam || "-", r.sumber, sanitizeCell(r.keterangan || "-"), sanitizeCell(r.gudang),
+      r.masuk, r.keluar, cashUnavailable ? "-" : r.saldo,
+    ]),
+    [],
+    ["TOTAL", "", "", "", "", total.masuk, total.keluar, cashUnavailable ? "-" : total.masuk - total.keluar],
+  ];
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(riwayat), "Riwayat Uang");
 
   writeWorkbook(workbook, `cashflow-${today}.xlsx`);
 }

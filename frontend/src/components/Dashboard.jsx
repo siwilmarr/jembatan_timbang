@@ -12,7 +12,7 @@ import SettingsPanel, { loadSerialConfig } from "./Settingspanel";
 import DebugPanel from "./DebugPanel";
 import TesRs from "./TesRs";
 import { formatKg } from "../utils/format";
-import { inScope, warehouseScope } from "../utils/access";
+import { canWeighManual, inScope, warehouseScope } from "../utils/access";
 import { loadUiPrefs, onUiPrefsChange } from "../utils/uiPrefs";
 
 // Alat timbang pilihan terakhir, supaya tidak hilang saat halaman dimuat ulang.
@@ -390,6 +390,7 @@ export default function Dashboard({ userRole, operatorUsername, userWarehouse, a
           userWarehouse={userWarehouse}
           warehouseScope={warehouseScope(userRole, userWarehouse)}
           selectedPendingTransaction={selectedPendingTransaction}
+          allowManual={canWeighManual(userRole)}
           scalePanelFirst={uiPrefs.panel === "atas"}
           scalePanel={(
             <section className="dashboard__scale-panel">

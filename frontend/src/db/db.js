@@ -9,7 +9,8 @@ import Dexie from "dexie";
 let db;
 
 if (typeof window !== "undefined") {
-  db = new Dexie("jembatan_timbang_db");
+  // "strict": data benar-benar ditulis ke disk sebelum dianggap tersimpan, supaya tidak hilang saat listrik putus.
+  db = new Dexie("jembatan_timbang_db", { chromeTransactionDurability: "strict" });
 
   db.version(1).stores({
     weighing_transactions:

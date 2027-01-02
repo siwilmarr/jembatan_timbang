@@ -1,9 +1,8 @@
 // Pemilihan master harga. Pasangannya di server: PriceList.get_price_for.
 const same = (a, b) => (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase();
 
-/** Tanggal hari ini menurut jam perangkat, yyyy-mm-dd. */
-export function localToday() {
-  const d = new Date();
+/** Tanggal (bawaan: hari ini) menurut jam perangkat, yyyy-mm-dd. */
+export function localToday(d = new Date()) {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 

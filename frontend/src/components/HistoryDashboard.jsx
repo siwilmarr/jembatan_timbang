@@ -11,7 +11,37 @@ import { exportTransactionsToPdf } from "../utils/exportPdf";
 import { API_BASE_URL } from "../config/env";
 import { canViewCash, warehouseScope } from "../utils/access";
 import { formatKg, formatNumber, formatRupiah } from "../utils/format";
+import { localToday, priceFor } from "../utils/priceList";
 import { STOCK_LABELS, stockKg, weighLabels } from "../utils/stock";
+
+// Data master untuk pilihan di form edit: nama di form -> [tabel lokal, endpoint].
+const MASTERS = {
+  cargos: ["cargos", "cargos"],
+  destinations: ["destinations", "destinations"],
+  units: ["units", "units"],
+  customers: ["customers", "customers"],
+  weighingTypes: ["weighing_types", "weighing-types"],
+  prices: ["price_lists", "price-lists"],
+};
+
+/** Pilihan dari data master. Nilai lama yang tidak ada di master tetap tampil supaya tidak hilang. */
+function MasterField({ label, value, names, onChange }) {
+  const options = [...new Set(names.filter(Boolean))];
+  return (
+    <label>
+      {label}
+      {options.length > 0 ? (
+        <select value={value} onChange={(e) => onChange(e.target.value)}>
+          <option value="">-- Pilih {label} --</option>
+          {value && !options.includes(value) && <option value={value}>{value} (tidak ada di data master)</option>}
+          {options.map((name) => <option key={name} value={name}>{name}</option>)}
+        </select>
+      ) : (
+        <input type="text" value={value} onChange={(e) => onChange(e.target.value)} />
+      )}
+    </label>
+  );
+}
 
 export default function HistoryDashboard({ userRole, userWarehouse }) {
   const [history, setHistory] = useState([]);
@@ -29,6 +59,7 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
     weighing_type: "",
     arah: "",
   });
+  const [masters, setMasters] = useState({ cargos: [], destinations: [], units: [], customers: [], weighingTypes: [], prices: [] });
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [confirmDialog, setConfirmDialog] = useState(null);
@@ -369,7 +400,38 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
     }
   };
 
+  // Tampilkan data master tersimpan dulu, lalu perbarui dari server.
+  const loadMasters = () =>
+    Promise.all(Object.entries(MASTERS).map(async ([key, [table, endpoint]]) => {
+      const show = (rows) => setMasters((prev) => ({ ...prev, [key]: rows }));
+      try {
+        show(await db[table].toArray());
+        const res = await fetch(`${API_BASE}/${endpoint}/`, { headers: { Authorization: `Token ${userToken}` } });
+        if (res.ok) {
+          const data = await res.json();
+          show(Array.isArray(data) ? data : data.results || []);
+        }
+      } catch (err) {
+        console.error(`Gagal memuat data master ${endpoint}:`, err);
+      }
+    }));
+
+  // Harga master menurut gudang dan tanggal transaksi yang diedit.
+  const masterPrice = (cargo) =>
+    priceFor(masters.prices, cargo, editingTx.warehouse_id ?? editingTx.warehouse, localToday(new Date(editingTx.created_at_local)));
+
+  const handleEditCargo = (jenis_muatan) => {
+    const price = masterPrice(jenis_muatan);
+    setEditForm({ ...editForm, jenis_muatan, harga_per_kg: price ? Number(price.price_per_kg) : editForm.harga_per_kg });
+  };
+
+  const handleEditCustomer = (customer_supplier) => {
+    const match = masters.customers.find((c) => c.name === customer_supplier);
+    setEditForm({ ...editForm, customer_supplier, customer_address: match ? match.address || "" : editForm.customer_address });
+  };
+
   const handleEditClick = (tx) => {
+    loadMasters();
     setEditingTx(tx);
     setEditForm({
       nomor_polisi: tx.nomor_polisi,
@@ -986,41 +1048,33 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
                 </select>
               </label>
 
-              <label>
-                Jenis Muatan
-                <input
-                  type="text"
-                  value={editForm.jenis_muatan}
-                  onChange={(e) => setEditForm({ ...editForm, jenis_muatan: e.target.value })}
-                />
-              </label>
+              <MasterField
+                label="Jenis Muatan"
+                value={editForm.jenis_muatan}
+                names={masters.cargos.map((c) => c.name)}
+                onChange={handleEditCargo}
+              />
 
-              <label>
-                Tujuan
-                <input
-                  type="text"
-                  value={editForm.tujuan}
-                  onChange={(e) => setEditForm({ ...editForm, tujuan: e.target.value })}
-                />
-              </label>
+              <MasterField
+                label="Tujuan"
+                value={editForm.tujuan}
+                names={[...masters.destinations, ...warehouses].map((d) => d.name)}
+                onChange={(tujuan) => setEditForm({ ...editForm, tujuan })}
+              />
 
-              <label>
-                Unit Kendaraan
-                <input
-                  type="text"
-                  value={editForm.unit}
-                  onChange={(e) => setEditForm({ ...editForm, unit: e.target.value })}
-                />
-              </label>
+              <MasterField
+                label="Unit Kendaraan"
+                value={editForm.unit}
+                names={masters.units.map((u) => u.name)}
+                onChange={(unit) => setEditForm({ ...editForm, unit })}
+              />
 
-              <label>
-                Customer/Supplier
-                <input
-                  type="text"
-                  value={editForm.customer_supplier}
-                  onChange={(e) => setEditForm({ ...editForm, customer_supplier: e.target.value })}
-                />
-              </label>
+              <MasterField
+                label="Customer/Supplier"
+                value={editForm.customer_supplier}
+                names={masters.customers.map((c) => c.name)}
+                onChange={handleEditCustomer}
+              />
 
               <label>
                 Alamat Customer / PT
@@ -1040,16 +1094,17 @@ export default function HistoryDashboard({ userRole, userWarehouse }) {
                   onChange={(e) => setEditForm({ ...editForm, harga_per_kg: e.target.value })}
                   placeholder="Contoh: 2500"
                 />
+                {masterPrice(editForm.jenis_muatan) && (
+                  <span className="text-muted">Harga master: {formatRupiah(masterPrice(editForm.jenis_muatan).price_per_kg)}</span>
+                )}
               </label>
 
-              <label>
-                Jenis Timbangan
-                <input
-                  type="text"
-                  value={editForm.weighing_type}
-                  onChange={(e) => setEditForm({ ...editForm, weighing_type: e.target.value })}
-                />
-              </label>
+              <MasterField
+                label="Jenis Timbangan"
+                value={editForm.weighing_type}
+                names={masters.weighingTypes.filter((t) => t.is_active).map((t) => t.name)}
+                onChange={(weighing_type) => setEditForm({ ...editForm, weighing_type })}
+              />
 
               <div className="modal-actions">
                 <button type="button" onClick={() => setEditingTx(null)} className="btn-secondary">
